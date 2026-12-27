@@ -5,41 +5,53 @@ using System.Windows.Media;
 
 namespace DL2ItemSpawner
 {
+    /// <summary>
+    /// Discord-inspired minimalist dark design system with Dying Light Blue (#00A8E8) accent.
+    /// </summary>
     internal static class Theme
     {
-        public static readonly Brush BgWindow = Freeze("#111318");
-        public static readonly Brush BgPanel = Freeze("#181B22");
-        public static readonly Brush BgCard = Freeze("#1F232C");
-        public static readonly Brush BgInput = Freeze("#14171D");
-        public static readonly Brush BorderBrush = Freeze("#2B303C");
-        public static readonly Brush Accent = Freeze("#F5A623");
-        public static readonly Brush AccentHover = Freeze("#FFB840");
-        public static readonly Brush AccentSoft = Freeze("#2E2414");
-        public static readonly Brush TextPrimary = Freeze("#ECEFF4");
-        public static readonly Brush TextSecondary = Freeze("#8B95A7");
-        public static readonly Brush TextMuted = Freeze("#5D6677");
-        public static readonly Brush StatusGreen = Freeze("#2ECC71");
-        public static readonly Brush StatusGreenBg = Freeze("#162B20");
-        public static readonly Brush StatusRed = Freeze("#E74C3C");
-        public static readonly Brush StatusRedBg = Freeze("#2D1819");
-        public static readonly Brush StatusAmber = Freeze("#F5A623");
-        public static readonly Brush StatusAmberBg = Freeze("#2B2314");
+        // Discord Dark surfaces
+        public static readonly Brush BgRail = Freeze("#1E1F22");      // Deepest rail / header / inputs
+        public static readonly Brush BgSidebar = Freeze("#2B2D31");   // Sidebars & right inspector
+        public static readonly Brush BgMain = Freeze("#313338");      // Primary workspace / list
+        public static readonly Brush BgHover = Freeze("#35373C");
+        public static readonly Brush BgSelected = Freeze("#404249");
+        public static readonly Brush Divider = Freeze("#3F4147");
 
-        // Rarity colors (matching Dying Light 2 aesthetic)
-        public static readonly Brush RarityExotic = Freeze("#FF4D5A");
-        public static readonly Brush RarityExoticBg = Freeze("#3A151B");
-        public static readonly Brush RarityLegendary = Freeze("#FFD166");
-        public static readonly Brush RarityLegendaryBg = Freeze("#382C13");
+        // Dying Light Blue accent
+        public static readonly Brush Accent = Freeze("#00A8E8");
+        public static readonly Brush AccentHover = Freeze("#23B8F2");
+        public static readonly Brush AccentPressed = Freeze("#008EC7");
+        public static readonly Brush AccentSoft = Freeze("#173342");
+
+        // Discord Text tokens
+        public static readonly Brush TextPrimary = Freeze("#F2F3F5");
+        public static readonly Brush TextSecondary = Freeze("#B5BAC1");
+        public static readonly Brush TextMuted = Freeze("#949BA4");
+
+        // Discord Status tokens
+        public static readonly Brush StatusGreen = Freeze("#23A55A");
+        public static readonly Brush StatusGreenBg = Freeze("#183024");
+        public static readonly Brush StatusRed = Freeze("#F23F43");
+        public static readonly Brush StatusRedBg = Freeze("#381D20");
+        public static readonly Brush StatusAmber = Freeze("#F0B232");
+        public static readonly Brush StatusAmberBg = Freeze("#362B16");
+
+        // Rarity tokens
+        public static readonly Brush RarityExotic = Freeze("#FF5A6A");
+        public static readonly Brush RarityExoticBg = Freeze("#3B1D24");
+        public static readonly Brush RarityLegendary = Freeze("#F0B232");
+        public static readonly Brush RarityLegendaryBg = Freeze("#382C16");
         public static readonly Brush RarityArtifact = Freeze("#FF9F1C");
-        public static readonly Brush RarityArtifactBg = Freeze("#35220F");
+        public static readonly Brush RarityArtifactBg = Freeze("#382514");
         public static readonly Brush RarityUnique = Freeze("#B388FF");
-        public static readonly Brush RarityUniqueBg = Freeze("#26193B");
+        public static readonly Brush RarityUniqueBg = Freeze("#291F3D");
         public static readonly Brush RarityRare = Freeze("#4EA8DE");
-        public static readonly Brush RarityRareBg = Freeze("#142738");
-        public static readonly Brush RarityUncommon = Freeze("#52B788");
-        public static readonly Brush RarityUncommonBg = Freeze("#142B22");
-        public static readonly Brush RarityCommon = Freeze("#A0A8B8");
-        public static readonly Brush RarityCommonBg = Freeze("#22262E");
+        public static readonly Brush RarityRareBg = Freeze("#192E3E");
+        public static readonly Brush RarityUncommon = Freeze("#23A55A");
+        public static readonly Brush RarityUncommonBg = Freeze("#163024");
+        public static readonly Brush RarityCommon = Freeze("#B5BAC1");
+        public static readonly Brush RarityCommonBg = Freeze("#2B2D31");
 
         public static Brush GetRarityBrush(ItemRarity rarity)
         {
@@ -67,7 +79,7 @@ namespace DL2ItemSpawner
                 case ItemRarity.Rare: return RarityRareBg;
                 case ItemRarity.Uncommon: return RarityUncommonBg;
                 case ItemRarity.Common: return RarityCommonBg;
-                default: return BgCard;
+                default: return BgSidebar;
             }
         }
 
@@ -75,17 +87,17 @@ namespace DL2ItemSpawner
         {
             switch (category)
             {
-                case "Weapons": return Freeze("#F5A623");
+                case "Weapons": return Accent;
                 case "Firearms": return Freeze("#FF6B6B");
                 case "Craftplans": return Freeze("#4EA8DE");
                 case "Throwables": return Freeze("#FF9F1C");
-                case "Ammo & Bullets": return Freeze("#E0C068");
-                case "Potions & Boosters": return Freeze("#52B788");
+                case "Ammo & Bullets": return Freeze("#F0B232");
+                case "Potions & Boosters": return Freeze("#23A55A");
                 case "Mods & Charms": return Freeze("#B388FF");
-                case "Outfits & Gear": return Freeze("#64DFDF");
-                case "Collectables": return Freeze("#A8DADC");
-                case "Valuables": return Freeze("#FFD166");
-                case "Quest & Events": return Freeze("#F28482");
+                case "Outfits & Gear": return Freeze("#56CFE1");
+                case "Collectables": return Freeze("#B5BAC1");
+                case "Valuables": return Freeze("#F0B232");
+                case "Quest & Events": return Freeze("#FF758F");
                 case "Tower Raid": return Freeze("#9B72CF");
                 default: return TextSecondary;
             }
@@ -104,26 +116,27 @@ namespace DL2ItemSpawner
 <ResourceDictionary xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
                     xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
-  <SolidColorBrush x:Key=""BgWindow"" Color=""#111318""/>
-  <SolidColorBrush x:Key=""BgPanel"" Color=""#181B22""/>
-  <SolidColorBrush x:Key=""BgCard"" Color=""#1F232C""/>
-  <SolidColorBrush x:Key=""BgHover"" Color=""#262B36""/>
-  <SolidColorBrush x:Key=""BgInput"" Color=""#14171D""/>
-  <SolidColorBrush x:Key=""BorderBrush"" Color=""#2B303C""/>
-  <SolidColorBrush x:Key=""Accent"" Color=""#F5A623""/>
-  <SolidColorBrush x:Key=""AccentHover"" Color=""#FFB840""/>
-  <SolidColorBrush x:Key=""AccentPressed"" Color=""#D98F17""/>
-  <SolidColorBrush x:Key=""TextPrimary"" Color=""#ECEFF4""/>
-  <SolidColorBrush x:Key=""TextSecondary"" Color=""#8B95A7""/>
+  <SolidColorBrush x:Key=""BgRail"" Color=""#1E1F22""/>
+  <SolidColorBrush x:Key=""BgSidebar"" Color=""#2B2D31""/>
+  <SolidColorBrush x:Key=""BgMain"" Color=""#313338""/>
+  <SolidColorBrush x:Key=""BgHover"" Color=""#35373C""/>
+  <SolidColorBrush x:Key=""BgSelected"" Color=""#404249""/>
+  <SolidColorBrush x:Key=""Divider"" Color=""#3F4147""/>
+  <SolidColorBrush x:Key=""Accent"" Color=""#00A8E8""/>
+  <SolidColorBrush x:Key=""AccentHover"" Color=""#23B8F2""/>
+  <SolidColorBrush x:Key=""AccentPressed"" Color=""#008EC7""/>
+  <SolidColorBrush x:Key=""TextPrimary"" Color=""#F2F3F5""/>
+  <SolidColorBrush x:Key=""TextSecondary"" Color=""#B5BAC1""/>
+  <SolidColorBrush x:Key=""TextMuted"" Color=""#949BA4""/>
 
-  <!-- ScrollBar Thumb -->
+  <!-- ScrollBar -->
   <Style x:Key=""DarkScrollThumb"" TargetType=""Thumb"">
     <Setter Property=""SnapsToDevicePixels"" Value=""True""/>
     <Setter Property=""OverridesDefaultStyle"" Value=""True""/>
     <Setter Property=""Template"">
       <Setter.Value>
         <ControlTemplate TargetType=""Thumb"">
-          <Border CornerRadius=""4"" Background=""#363D4C"" Margin=""1""/>
+          <Border CornerRadius=""4"" Background=""#1A1B1E"" Margin=""1""/>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -154,19 +167,19 @@ namespace DL2ItemSpawner
     </Style.Triggers>
   </Style>
 
-  <!-- Primary Accent Button -->
+  <!-- Discord Primary Button -->
   <Style x:Key=""PrimaryButton"" TargetType=""Button"">
     <Setter Property=""Background"" Value=""{StaticResource Accent}""/>
-    <Setter Property=""Foreground"" Value=""#111318""/>
-    <Setter Property=""FontWeight"" Value=""Bold""/>
+    <Setter Property=""Foreground"" Value=""#FFFFFF""/>
+    <Setter Property=""FontWeight"" Value=""SemiBold""/>
     <Setter Property=""FontSize"" Value=""13.5""/>
     <Setter Property=""BorderThickness"" Value=""0""/>
     <Setter Property=""Cursor"" Value=""Hand""/>
-    <Setter Property=""Padding"" Value=""16,10""/>
+    <Setter Property=""Padding"" Value=""16,9""/>
     <Setter Property=""Template"">
       <Setter.Value>
         <ControlTemplate TargetType=""Button"">
-          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""6"" Padding=""{TemplateBinding Padding}"">
+          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""4"" Padding=""{TemplateBinding Padding}"">
             <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
           </Border>
           <ControlTemplate.Triggers>
@@ -175,41 +188,6 @@ namespace DL2ItemSpawner
             </Trigger>
             <Trigger Property=""IsPressed"" Value=""True"">
               <Setter TargetName=""bd"" Property=""Background"" Value=""{StaticResource AccentPressed}""/>
-            </Trigger>
-            <Trigger Property=""IsEnabled"" Value=""False"">
-              <Setter TargetName=""bd"" Property=""Background"" Value=""#3A3327""/>
-              <Setter Property=""Foreground"" Value=""#7D725D""/>
-              <Setter Property=""Cursor"" Value=""Arrow""/>
-            </Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-
-  <!-- Secondary Button -->
-  <Style x:Key=""SecondaryButton"" TargetType=""Button"">
-    <Setter Property=""Background"" Value=""{StaticResource BgCard}""/>
-    <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
-    <Setter Property=""FontWeight"" Value=""SemiBold""/>
-    <Setter Property=""FontSize"" Value=""12""/>
-    <Setter Property=""BorderBrush"" Value=""{StaticResource BorderBrush}""/>
-    <Setter Property=""BorderThickness"" Value=""1""/>
-    <Setter Property=""Cursor"" Value=""Hand""/>
-    <Setter Property=""Padding"" Value=""11,6""/>
-    <Setter Property=""Template"">
-      <Setter.Value>
-        <ControlTemplate TargetType=""Button"">
-          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" CornerRadius=""5"" Padding=""{TemplateBinding Padding}"">
-            <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property=""IsMouseOver"" Value=""True"">
-              <Setter TargetName=""bd"" Property=""Background"" Value=""{StaticResource BgHover}""/>
-              <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#3D4556""/>
-            </Trigger>
-            <Trigger Property=""IsPressed"" Value=""True"">
-              <Setter TargetName=""bd"" Property=""Background"" Value=""#2E3442""/>
             </Trigger>
             <Trigger Property=""IsEnabled"" Value=""False"">
               <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
@@ -221,25 +199,31 @@ namespace DL2ItemSpawner
     </Setter>
   </Style>
 
-  <!-- Dark TextBox -->
-  <Style TargetType=""TextBox"">
-    <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
+  <!-- Discord Secondary Button -->
+  <Style x:Key=""SecondaryButton"" TargetType=""Button"">
+    <Setter Property=""Background"" Value=""#4E5058""/>
     <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
-    <Setter Property=""CaretBrush"" Value=""{StaticResource Accent}""/>
-    <Setter Property=""SelectionBrush"" Value=""#66F5A623""/>
-    <Setter Property=""BorderBrush"" Value=""{StaticResource BorderBrush}""/>
-    <Setter Property=""BorderThickness"" Value=""1""/>
-    <Setter Property=""Padding"" Value=""10,7""/>
-    <Setter Property=""FontSize"" Value=""12.5""/>
+    <Setter Property=""FontWeight"" Value=""Medium""/>
+    <Setter Property=""FontSize"" Value=""12""/>
+    <Setter Property=""BorderThickness"" Value=""0""/>
+    <Setter Property=""Cursor"" Value=""Hand""/>
+    <Setter Property=""Padding"" Value=""11,6""/>
     <Setter Property=""Template"">
       <Setter.Value>
-        <ControlTemplate TargetType=""TextBox"">
-          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" CornerRadius=""6"">
-            <ScrollViewer x:Name=""PART_ContentHost"" Margin=""{TemplateBinding Padding}"" VerticalAlignment=""Center""/>
+        <ControlTemplate TargetType=""Button"">
+          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""4"" Padding=""{TemplateBinding Padding}"">
+            <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property=""IsKeyboardFocused"" Value=""True"">
-              <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""{StaticResource Accent}""/>
+            <Trigger Property=""IsMouseOver"" Value=""True"">
+              <Setter TargetName=""bd"" Property=""Background"" Value=""#6D6F78""/>
+            </Trigger>
+            <Trigger Property=""IsPressed"" Value=""True"">
+              <Setter TargetName=""bd"" Property=""Background"" Value=""#80848E""/>
+            </Trigger>
+            <Trigger Property=""IsEnabled"" Value=""False"">
+              <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.4""/>
+              <Setter Property=""Cursor"" Value=""Arrow""/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -247,29 +231,194 @@ namespace DL2ItemSpawner
     </Setter>
   </Style>
 
-  <!-- Dark ListBoxItem -->
-  <Style x:Key=""DarkListItem"" TargetType=""ListBoxItem"">
-    <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
+  <!-- Ghost / Subtle Chip Button -->
+  <Style x:Key=""GhostButton"" TargetType=""Button"">
     <Setter Property=""Background"" Value=""Transparent""/>
-    <Setter Property=""Padding"" Value=""8,5""/>
-    <Setter Property=""Margin"" Value=""2,1""/>
+    <Setter Property=""Foreground"" Value=""{StaticResource TextSecondary}""/>
+    <Setter Property=""FontWeight"" Value=""Medium""/>
+    <Setter Property=""FontSize"" Value=""11.5""/>
+    <Setter Property=""BorderThickness"" Value=""0""/>
+    <Setter Property=""Cursor"" Value=""Hand""/>
+    <Setter Property=""Padding"" Value=""9,4""/>
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""Button"">
+          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""4"" Padding=""{TemplateBinding Padding}"">
+            <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property=""IsMouseOver"" Value=""True"">
+              <Setter TargetName=""bd"" Property=""Background"" Value=""{StaticResource BgHover}""/>
+              <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
+            </Trigger>
+            <Trigger Property=""IsEnabled"" Value=""False"">
+              <Setter Property=""Opacity"" Value=""0.38""/>
+              <Setter Property=""Cursor"" Value=""Arrow""/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Discord Dark TextBox -->
+  <Style TargetType=""TextBox"">
+    <Setter Property=""Background"" Value=""{StaticResource BgRail}""/>
+    <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
+    <Setter Property=""CaretBrush"" Value=""{StaticResource Accent}""/>
+    <Setter Property=""SelectionBrush"" Value=""#6600A8E8""/>
+    <Setter Property=""BorderThickness"" Value=""0""/>
+    <Setter Property=""Padding"" Value=""10,8""/>
+    <Setter Property=""FontSize"" Value=""13""/>
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""TextBox"">
+          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""4"">
+            <ScrollViewer x:Name=""PART_ContentHost"" Margin=""{TemplateBinding Padding}"" VerticalAlignment=""Center""/>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Discord Dark ListBoxItem -->
+  <Style x:Key=""DarkListItem"" TargetType=""ListBoxItem"">
+    <Setter Property=""Foreground"" Value=""{StaticResource TextSecondary}""/>
+    <Setter Property=""Background"" Value=""Transparent""/>
+    <Setter Property=""Padding"" Value=""8,6""/>
+    <Setter Property=""Margin"" Value=""4,1""/>
     <Setter Property=""BorderThickness"" Value=""0""/>
     <Setter Property=""HorizontalContentAlignment"" Value=""Stretch""/>
     <Setter Property=""Template"">
       <Setter.Value>
         <ControlTemplate TargetType=""ListBoxItem"">
-          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""5"" Padding=""{TemplateBinding Padding}"">
+          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""4"" Padding=""{TemplateBinding Padding}"">
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property=""IsMouseOver"" Value=""True"">
-              <Setter TargetName=""bd"" Property=""Background"" Value=""#222732""/>
+              <Setter TargetName=""bd"" Property=""Background"" Value=""{StaticResource BgHover}""/>
+              <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
             </Trigger>
             <Trigger Property=""IsSelected"" Value=""True"">
-              <Setter TargetName=""bd"" Property=""Background"" Value=""#2F2617""/>
-              <Setter Property=""Foreground"" Value=""#FFD166""/>
+              <Setter TargetName=""bd"" Property=""Background"" Value=""{StaticResource BgSelected}""/>
+              <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
             </Trigger>
           </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- FULLY CUSTOM DARK COMBOBOX (Fixes broken Windows light dropdown!) -->
+  <ControlTemplate x:Key=""DarkComboToggle"" TargetType=""ToggleButton"">
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition/>
+        <ColumnDefinition Width=""26""/>
+      </Grid.ColumnDefinitions>
+      <Border x:Name=""Border"" Grid.ColumnSpan=""2"" CornerRadius=""4"" Background=""#1E1F22"" BorderBrush=""#1E1F22"" BorderThickness=""1""/>
+      <Path x:Name=""Arrow"" Grid.Column=""1"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" Data=""M 0 0 L 4 4 L 8 0 Z"" Fill=""#B5BAC1""/>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property=""IsMouseOver"" Value=""True"">
+        <Setter TargetName=""Border"" Property=""Background"" Value=""#25272B""/>
+        <Setter TargetName=""Arrow"" Property=""Fill"" Value=""#F2F3F5""/>
+      </Trigger>
+      <Trigger Property=""IsChecked"" Value=""True"">
+        <Setter TargetName=""Border"" Property=""BorderBrush"" Value=""#00A8E8""/>
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <Style TargetType=""ComboBoxItem"">
+    <Setter Property=""Foreground"" Value=""#B5BAC1""/>
+    <Setter Property=""Background"" Value=""Transparent""/>
+    <Setter Property=""Padding"" Value=""10,7""/>
+    <Setter Property=""FontSize"" Value=""12.5""/>
+    <Setter Property=""Cursor"" Value=""Hand""/>
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""ComboBoxItem"">
+          <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" Padding=""{TemplateBinding Padding}"" CornerRadius=""3"" Margin=""3,1"">
+            <ContentPresenter/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property=""IsHighlighted"" Value=""True"">
+              <Setter TargetName=""bd"" Property=""Background"" Value=""#35373C""/>
+              <Setter Property=""Foreground"" Value=""#F2F3F5""/>
+            </Trigger>
+            <Trigger Property=""IsSelected"" Value=""True"">
+              <Setter TargetName=""bd"" Property=""Background"" Value=""#404249""/>
+              <Setter Property=""Foreground"" Value=""#FFFFFF""/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType=""ComboBox"">
+    <Setter Property=""Foreground"" Value=""#F2F3F5""/>
+    <Setter Property=""Background"" Value=""#1E1F22""/>
+    <Setter Property=""FontSize"" Value=""12.5""/>
+    <Setter Property=""Height"" Value=""34""/>
+    <Setter Property=""SnapsToDevicePixels"" Value=""True""/>
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""ComboBox"">
+          <Grid>
+            <ToggleButton x:Name=""ToggleButton""
+                          Template=""{StaticResource DarkComboToggle}""
+                          Focusable=""False""
+                          IsChecked=""{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}""
+                          ClickMode=""Press""/>
+            <ContentPresenter x:Name=""ContentSite""
+                              IsHitTestVisible=""False""
+                              Content=""{TemplateBinding SelectionBoxItem}""
+                              ContentTemplate=""{TemplateBinding SelectionBoxItemTemplate}""
+                              Margin=""10,0,28,0""
+                              VerticalAlignment=""Center""
+                              HorizontalAlignment=""Left""/>
+            <Popup x:Name=""Popup""
+                   Placement=""Bottom""
+                   IsOpen=""{TemplateBinding IsDropDownOpen}""
+                   AllowsTransparency=""True""
+                   Focusable=""False""
+                   PopupAnimation=""Fade"">
+              <Border Margin=""0,3,0,0""
+                      MinWidth=""{TemplateBinding ActualWidth}""
+                      MaxHeight=""260""
+                      CornerRadius=""4""
+                      Background=""#1E1F22""
+                      BorderBrush=""#3F4147""
+                      BorderThickness=""1""
+                      Padding=""0,3"">
+                <ScrollViewer VerticalScrollBarVisibility=""Auto"">
+                  <ItemsPresenter/>
+                </ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Minimal Dark ProgressBar -->
+  <Style TargetType=""ProgressBar"">
+    <Setter Property=""Height"" Value=""6""/>
+    <Setter Property=""Background"" Value=""#1E1F22""/>
+    <Setter Property=""Foreground"" Value=""#00A8E8""/>
+    <Setter Property=""BorderThickness"" Value=""0""/>
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""ProgressBar"">
+          <Border Background=""{TemplateBinding Background}"" CornerRadius=""3"">
+            <Grid x:Name=""PART_Track"">
+              <Border x:Name=""PART_Indicator"" HorizontalAlignment=""Left"" Background=""{TemplateBinding Foreground}"" CornerRadius=""3""/>
+            </Grid>
+          </Border>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

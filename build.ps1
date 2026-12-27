@@ -23,6 +23,8 @@ $argsList = @(
     "/reference:$wpf\PresentationFramework.dll",
     "/reference:$wpf\WindowsBase.dll",
     '/reference:System.Xaml.dll',
+    '/reference:System.IO.Compression.dll',
+    '/reference:System.IO.Compression.FileSystem.dll',
     '/reference:System.Core.dll',
     '/reference:System.dll'
 ) + $sources

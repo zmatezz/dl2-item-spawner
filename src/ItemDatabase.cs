@@ -32,9 +32,37 @@ namespace DL2ItemSpawner
         public bool IsFavorite { get; set; }
         public string SearchBlob { get; set; }
 
-        public string RarityLabel
+        // Real stats loaded from local data0.pak
+        public bool HasPakData { get; set; }
+        public float Damage { get; set; }
+        public int Condition { get; set; }
+        public int Price { get; set; }
+        public int MaxStackCount { get; set; }
+        public int Rank { get; set; }
+        public string HudIcon { get; set; }
+
+        public string RarityLabel { get { return Rarity == ItemRarity.None ? "" : Rarity.ToString().ToUpperInvariant(); } }
+        public string CategoryShortGlyph { get { return ItemMetadata.GetGlyphForCategory(Category); } }
+        public Brush CategoryAccentBrush { get { return Theme.GetCategoryBrush(Category); } }
+        public Brush RarityBrush { get { return Theme.GetRarityBrush(Rarity); } }
+        public Brush RarityBgBrush { get { return Theme.GetRarityBgBrush(Rarity); } }
+        public System.Windows.Visibility RarityVisibility
         {
-            get { return Rarity == ItemRarity.None ? "" : Rarity.ToString().ToUpperInvariant(); }
+            get { return Rarity == ItemRarity.None ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible; }
+        }
+
+        public string StatsLine
+        {
+            get
+            {
+                var p = new List<string>(4);
+                if (Damage > 0) p.Add(string.Format("DMG {0:0}", Damage));
+                if (Condition > 0) p.Add(string.Format("DUR {0}", Condition));
+                if (Price > 0) p.Add(string.Format("${0:N0}", Price));
+                if (MaxStackCount > 1) p.Add(string.Format("STK {0}", MaxStackCount));
+                if (p.Count == 0 && Tier > 0) p.Add("T" + Tier);
+                return string.Join("  ·  ", p);
+            }
         }
 
         public string MetaLine
@@ -44,34 +72,10 @@ namespace DL2ItemSpawner
                 var parts = new List<string>(3);
                 if (!string.IsNullOrEmpty(SubType)) parts.Add(SubType);
                 else parts.Add(Category);
-                if (Tier > 0) parts.Add("T" + Tier);
-                return string.Join("  •  ", parts);
+                if (Rank > 0) parts.Add("R" + Rank);
+                else if (Tier > 0) parts.Add("T" + Tier);
+                return string.Join(" · ", parts);
             }
-        }
-
-        public string CategoryShortGlyph
-        {
-            get { return ItemMetadata.GetGlyphForCategory(Category); }
-        }
-
-        public Brush CategoryAccentBrush
-        {
-            get { return Theme.GetCategoryBrush(Category); }
-        }
-
-        public Brush RarityBrush
-        {
-            get { return Theme.GetRarityBrush(Rarity); }
-        }
-
-        public Brush RarityBgBrush
-        {
-            get { return Theme.GetRarityBgBrush(Rarity); }
-        }
-
-        public System.Windows.Visibility RarityVisibility
-        {
-            get { return Rarity == ItemRarity.None ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible; }
         }
     }
 
@@ -92,50 +96,29 @@ namespace DL2ItemSpawner
         public List<ArmorSetPiece> Pieces { get; set; }
         public string SearchBlob { get; set; }
 
-        public string CountLabel
-        {
-            get { return Pieces.Count + (Pieces.Count == 1 ? " pc" : " pcs"); }
-        }
-
+        public string CountLabel { get { return Pieces.Count + (Pieces.Count == 1 ? " pc" : " pcs"); } }
         public string MetaLine
         {
             get
             {
-                var parts = new List<string>();
-                parts.Add(CountLabel);
-                if (Tier > 0) parts.Add("Tier " + Tier);
-                if (!string.IsNullOrEmpty(RarityColor)) parts.Add(RarityColor);
-                return string.Join("  •  ", parts);
+                var p = new List<string> { CountLabel };
+                if (Tier > 0) p.Add("Tier " + Tier);
+                if (!string.IsNullOrEmpty(RarityColor)) p.Add(RarityColor);
+                return string.Join(" · ", p);
             }
         }
-
-        public string RarityLabel
-        {
-            get { return Rarity == ItemRarity.None ? "BASE" : Rarity.ToString().ToUpperInvariant(); }
-        }
-
-        public Brush RarityBrush
-        {
-            get { return Theme.GetRarityBrush(Rarity); }
-        }
-
-        public Brush RarityBgBrush
-        {
-            get { return Theme.GetRarityBgBrush(Rarity); }
-        }
+        public string RarityLabel { get { return Rarity == ItemRarity.None ? "BASE" : Rarity.ToString().ToUpperInvariant(); } }
+        public Brush RarityBrush { get { return Theme.GetRarityBrush(Rarity); } }
+        public Brush RarityBgBrush { get { return Theme.GetRarityBgBrush(Rarity); } }
     }
 
     internal static class ItemMetadata
     {
         private static readonly Regex TierRegex = new Regex(@"(?:^|_)(?:t|tier|lvl|level|l|r)(\d{1,2})(?:_|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly HashSet<string> ArmorParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "Head", "Torso", "TorsoAddon", "Gloves", "Legs", "Shoes"
-        };
+        { "Head", "Torso", "TorsoAddon", "Gloves", "Legs", "Shoes" };
         private static readonly HashSet<string> ArmorColors = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "White", "Green", "Blue", "Violet", "Orange"
-        };
+        { "White", "Green", "Blue", "Violet", "Orange" };
 
         public static string GetGlyphForCategory(string category)
         {
@@ -177,10 +160,8 @@ namespace DL2ItemSpawner
             foreach (Match m in matches)
             {
                 int val;
-                if (int.TryParse(m.Groups[1].Value, out val) && val >= 1 && val <= 15)
-                {
-                    if (val > best) best = val;
-                }
+                if (int.TryParse(m.Groups[1].Value, out val) && val >= 1 && val <= 15 && val > best)
+                    best = val;
             }
             return best;
         }
@@ -213,7 +194,7 @@ namespace DL2ItemSpawner
             if (l.StartsWith("craftplan_")) return "Blueprint";
             if (l.StartsWith("ammo_")) return "Ammo";
             if (l.StartsWith("bullet_")) return "Bullet";
-            if (l.StartsWith("potion_")) return "Potion / Booster";
+            if (l.StartsWith("potion_")) return "Potion";
             if (l.StartsWith("throwable_")) return "Throwable";
             if (l.StartsWith("collectable_")) return "Collectable";
             if (l.StartsWith("valuable_")) return "Valuable";
@@ -223,8 +204,6 @@ namespace DL2ItemSpawner
         public static string BuildDisplayName(string id)
         {
             string s = id;
-
-            // Strip common redundant prefixes for readability
             string[] prefixes = new[]
             {
                 "wpn_15hs_", "wpn_15hb_", "wpn_1hs_", "wpn_1hb_",
@@ -237,7 +216,6 @@ namespace DL2ItemSpawner
                 "BleedingMod_", "ToxicMod_", "HeatMod_", "ShockMod_", "ImpactMod_", "FreezeMod_",
                 "Ammo_", "Bullet_", "charm_", "outfit_", "Event_", "Quest_"
             };
-
             foreach (string p in prefixes)
             {
                 if (s.StartsWith(p, StringComparison.OrdinalIgnoreCase))
@@ -246,38 +224,23 @@ namespace DL2ItemSpawner
                     break;
                 }
             }
-
-            // Replace underscores with spaces and insert space in camelCase boundaries
             s = s.Replace('_', ' ');
             s = Regex.Replace(s, @"([a-z])([A-Z])", "$1 $2");
+            s = Regex.Replace(s, @"\bfpp\b", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"\s+", " ").Trim();
-
-            // Clean common noise tokens
-            s = Regex.Replace(s, @"\bfpp\b", "", RegexOptions.IgnoreCase).Trim();
-            s = Regex.Replace(s, @"\s+", " ").Trim();
-
-            if (s.Length == 0)
-                return id;
-
-            // Capitalize first letter
-            if (char.IsLower(s[0]))
-                s = char.ToUpperInvariant(s[0]) + s.Substring(1);
-
+            if (s.Length == 0) return id;
+            if (char.IsLower(s[0])) s = char.ToUpperInvariant(s[0]) + s.Substring(1);
             return s;
         }
 
         public static List<ArmorSetGroup> BuildArmorSets(IEnumerable<ItemEntry> allItems)
         {
             var dict = new Dictionary<string, ArmorSetGroup>(StringComparer.OrdinalIgnoreCase);
-
             foreach (ItemEntry item in allItems)
             {
-                if (!item.Name.StartsWith("Outfitset_", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
+                if (!item.Name.StartsWith("Outfitset_", StringComparison.OrdinalIgnoreCase)) continue;
                 string[] tokens = item.Name.Split('_');
-                if (tokens.Length < 3)
-                    continue;
+                if (tokens.Length < 3) continue;
 
                 var body = tokens.Skip(1).ToList();
                 string color = "";
@@ -290,14 +253,9 @@ namespace DL2ItemSpawner
                 int partIdx = -1;
                 for (int i = 0; i < body.Count; i++)
                 {
-                    if (ArmorParts.Contains(body[i]))
-                    {
-                        partIdx = i;
-                        break;
-                    }
+                    if (ArmorParts.Contains(body[i])) { partIdx = i; break; }
                 }
-                if (partIdx <= 0)
-                    continue;
+                if (partIdx <= 0) continue;
 
                 string part = body[partIdx];
                 string baseName = string.Join("_", body.Take(partIdx));
@@ -311,7 +269,6 @@ namespace DL2ItemSpawner
                     pretty = Regex.Replace(pretty, @"\s+", " ").Trim();
                     ItemRarity rar = MapColorToRarity(color);
                     int tier = DetectTier(key);
-
                     group = new ArmorSetGroup
                     {
                         Key = key,
@@ -324,31 +281,16 @@ namespace DL2ItemSpawner
                     };
                     dict[key] = group;
                 }
-
-                group.Pieces.Add(new ArmorSetPiece
-                {
-                    Part = part,
-                    ItemId = item.Name,
-                    Selected = true
-                });
+                group.Pieces.Add(new ArmorSetPiece { Part = part, ItemId = item.Name, Selected = true });
             }
 
-            // Sort piece order naturally: Head, Torso, TorsoAddon, Gloves, Legs, Shoes
             var partOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
                 { "Head", 0 }, { "Torso", 1 }, { "TorsoAddon", 2 },
                 { "Gloves", 3 }, { "Legs", 4 }, { "Shoes", 5 }
             };
-
             foreach (var g in dict.Values)
-            {
-                g.Pieces.Sort((a, b) =>
-                {
-                    int oa = partOrder.ContainsKey(a.Part) ? partOrder[a.Part] : 99;
-                    int ob = partOrder.ContainsKey(b.Part) ? partOrder[b.Part] : 99;
-                    return oa.CompareTo(ob);
-                });
-            }
+                g.Pieces.Sort((a, b) => (partOrder.ContainsKey(a.Part) ? partOrder[a.Part] : 99).CompareTo(partOrder.ContainsKey(b.Part) ? partOrder[b.Part] : 99));
 
             return dict.Values
                 .OrderByDescending(g => g.Pieces.Count >= 5)
@@ -378,26 +320,18 @@ namespace DL2ItemSpawner
 
         public static readonly string[] OrderedCategories = new[]
         {
-            CatAll,
-            CatFavorites,
-            "Weapons",
-            "Firearms",
-            "Craftplans",
-            "Throwables",
-            "Ammo & Bullets",
-            "Potions & Boosters",
-            "Mods & Charms",
-            "Outfits & Gear",
-            "Collectables",
-            "Valuables",
-            "Quest & Events",
-            "Tower Raid",
-            "Other"
+            CatAll, CatFavorites, "Weapons", "Firearms", "Craftplans", "Throwables",
+            "Ammo & Bullets", "Potions & Boosters", "Mods & Charms", "Outfits & Gear",
+            "Collectables", "Valuables", "Quest & Events", "Tower Raid", "Other"
         };
 
         public List<ItemEntry> AllItems { get; private set; }
         public List<ArmorSetGroup> ArmorSets { get; private set; }
         public Dictionary<string, int> CategoryCounts { get; private set; }
+        public bool PakLoaded { get; private set; }
+        public int PakMatchedCount { get; private set; }
+        public string PakPath { get; private set; }
+
         private readonly HashSet<string> _favorites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly string _favoritesPath;
 
@@ -410,6 +344,42 @@ namespace DL2ItemSpawner
             LoadEmbeddedItems();
             ArmorSets = ItemMetadata.BuildArmorSets(AllItems);
             RecountCategories();
+        }
+
+        public void ApplyPakMetadata(PakLoadResult pak)
+        {
+            if (pak == null || !pak.Found || pak.Items == null) return;
+            PakLoaded = true;
+            PakPath = pak.PakPath;
+            int matched = 0;
+
+            foreach (ItemEntry item in AllItems)
+            {
+                PakItemMetadata pm;
+                if (!pak.Items.TryGetValue(item.Name, out pm))
+                    continue;
+
+                item.HasPakData = true;
+                matched++;
+
+                if (pm.HasDamage) item.Damage = pm.Damage;
+                if (pm.HasCondition) item.Condition = pm.Condition;
+                if (pm.HasPrice) item.Price = pm.Price;
+                if (pm.HasMaxStack) item.MaxStackCount = pm.MaxStackCount;
+                if (pm.HasRank) item.Rank = pm.Rank;
+                if (!string.IsNullOrEmpty(pm.HudIcon)) item.HudIcon = pm.HudIcon;
+
+                // Use real color rarity if ID didn't already indicate Exotic/Legendary
+                if (item.Rarity == ItemRarity.None && !string.IsNullOrEmpty(pm.ColorRaw))
+                {
+                    ItemRarity r = PakDataLoader.ParseColorToRarity(pm.ColorRaw);
+                    if (r != ItemRarity.None) item.Rarity = r;
+                }
+
+                item.SearchBlob = (item.Name + " " + item.DisplayName + " " + item.SubType + " " + item.Category + " " + item.Rarity + " " + (item.HudIcon ?? "")).ToLowerInvariant();
+            }
+
+            PakMatchedCount = matched;
         }
 
         private static string ResolveFavoritesPath()
@@ -425,9 +395,7 @@ namespace DL2ItemSpawner
             }
             catch
             {
-                string appData = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "DL2ItemSpawner");
+                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DL2ItemSpawner");
                 Directory.CreateDirectory(appData);
                 return Path.Combine(appData, "dl2_favorites.txt");
             }
@@ -449,28 +417,15 @@ namespace DL2ItemSpawner
 
         private void SaveFavorites()
         {
-            try
-            {
-                File.WriteAllLines(_favoritesPath, _favorites.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
-            }
+            try { File.WriteAllLines(_favoritesPath, _favorites.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)); }
             catch { }
         }
 
         public bool ToggleFavorite(ItemEntry entry)
         {
             if (entry == null) return false;
-
-            if (_favorites.Contains(entry.Name))
-            {
-                _favorites.Remove(entry.Name);
-                entry.IsFavorite = false;
-            }
-            else
-            {
-                _favorites.Add(entry.Name);
-                entry.IsFavorite = true;
-            }
-
+            if (_favorites.Contains(entry.Name)) { _favorites.Remove(entry.Name); entry.IsFavorite = false; }
+            else { _favorites.Add(entry.Name); entry.IsFavorite = true; }
             RecountFavorites();
             SaveFavorites();
             return entry.IsFavorite;
@@ -481,9 +436,7 @@ namespace DL2ItemSpawner
             Assembly asm = Assembly.GetExecutingAssembly();
             using (Stream raw = asm.GetManifestResourceStream("DL2ItemSpawner.items.txt.gz"))
             {
-                if (raw == null)
-                    throw new InvalidOperationException("Embedded item database resource not found.");
-
+                if (raw == null) throw new InvalidOperationException("Embedded item database resource not found.");
                 using (var gz = new GZipStream(raw, CompressionMode.Decompress))
                 using (var sr = new StreamReader(gz))
                 {
@@ -492,13 +445,11 @@ namespace DL2ItemSpawner
                     {
                         string name = line.Trim();
                         if (name.Length == 0) continue;
-
                         string cat = Categorize(name);
                         string sub = ItemMetadata.DetectSubType(name);
                         string display = ItemMetadata.BuildDisplayName(name);
                         ItemRarity rarity = ItemMetadata.DetectRarity(name);
                         int tier = ItemMetadata.DetectTier(name);
-
                         AllItems.Add(new ItemEntry
                         {
                             Name = name,
@@ -521,10 +472,7 @@ namespace DL2ItemSpawner
             CategoryCounts[CatAll] = AllItems.Count;
             CategoryCounts[CatFavorites] = _favorites.Count;
             foreach (string c in OrderedCategories)
-            {
                 if (!CategoryCounts.ContainsKey(c)) CategoryCounts[c] = 0;
-            }
-
             foreach (ItemEntry item in AllItems)
             {
                 int cur;
@@ -570,10 +518,7 @@ namespace DL2ItemSpawner
 
             string[] terms = null;
             if (!string.IsNullOrWhiteSpace(query))
-            {
-                terms = query.Trim().ToLowerInvariant()
-                    .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            }
+                terms = query.Trim().ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
             var result = new List<ItemEntry>(terms == null && allCat && !rarityFilter.HasValue ? AllItems.Count : 512);
             for (int i = 0; i < AllItems.Count; i++)
@@ -582,7 +527,6 @@ namespace DL2ItemSpawner
                 if (favCat && !item.IsFavorite) continue;
                 if (!allCat && !favCat && item.Category != category) continue;
                 if (rarityFilter.HasValue && item.Rarity != rarityFilter.Value) continue;
-
                 if (terms != null)
                 {
                     bool match = true;
@@ -596,26 +540,21 @@ namespace DL2ItemSpawner
                     }
                     if (!match) continue;
                 }
-
                 result.Add(item);
             }
 
             if (sortMode == "Name")
                 result.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
             else if (sortMode == "Rarity")
-                result.Sort((a, b) =>
-                {
-                    int c = ((int)b.Rarity).CompareTo((int)a.Rarity);
-                    return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase);
-                });
+                result.Sort((a, b) => { int c = ((int)b.Rarity).CompareTo((int)a.Rarity); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
             else if (sortMode == "Tier")
-                result.Sort((a, b) =>
-                {
-                    int c = b.Tier.CompareTo(a.Tier);
-                    if (c != 0) return c;
-                    c = ((int)b.Rarity).CompareTo((int)a.Rarity);
-                    return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase);
-                });
+                result.Sort((a, b) => { int c = b.Tier.CompareTo(a.Tier); if (c != 0) return c; c = ((int)b.Rarity).CompareTo((int)a.Rarity); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+            else if (sortMode == "Damage")
+                result.Sort((a, b) => { int c = b.Damage.CompareTo(a.Damage); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+            else if (sortMode == "Price")
+                result.Sort((a, b) => { int c = b.Price.CompareTo(a.Price); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+            else if (sortMode == "MaxStack")
+                result.Sort((a, b) => { int c = b.MaxStackCount.CompareTo(a.MaxStackCount); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
 
             return result;
         }
@@ -634,13 +573,7 @@ namespace DL2ItemSpawner
                 {
                     bool match = true;
                     foreach (string t in terms)
-                    {
-                        if (g.SearchBlob.IndexOf(t, StringComparison.Ordinal) < 0)
-                        {
-                            match = false;
-                            break;
-                        }
-                    }
+                        if (g.SearchBlob.IndexOf(t, StringComparison.Ordinal) < 0) { match = false; break; }
                     if (!match) continue;
                 }
                 result.Add(g);
