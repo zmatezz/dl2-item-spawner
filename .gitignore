@@ -1,0 +1,17 @@
+# Build artifacts
+dist/
+*.exe
+*.pdb
+
+# Portable runtime data
+dl2_favorites.txt
+.dl2_write_test
+
+# Editor / OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+*.user
+*.suo
