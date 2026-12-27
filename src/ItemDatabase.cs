@@ -40,6 +40,16 @@ namespace DL2ItemSpawner
         public int MaxStackCount { get; set; }
         public int Rank { get; set; }
         public string HudIcon { get; set; }
+        public ImageSource IconImage { get; set; }
+
+        public System.Windows.Visibility RealIconVisibility
+        {
+            get { return IconImage != null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; }
+        }
+        public System.Windows.Visibility GlyphVisibility
+        {
+            get { return IconImage == null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; }
+        }
 
         public string RarityLabel { get { return Rarity == ItemRarity.None ? "" : Rarity.ToString().ToUpperInvariant(); } }
         public string CategoryShortGlyph { get { return ItemMetadata.GetGlyphForCategory(Category); } }
@@ -95,6 +105,11 @@ namespace DL2ItemSpawner
         public int Tier { get; set; }
         public List<ArmorSetPiece> Pieces { get; set; }
         public string SearchBlob { get; set; }
+        public ImageSource PreviewImage { get; set; }
+        public System.Windows.Visibility PreviewImageVisibility
+        {
+            get { return PreviewImage != null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; }
+        }
 
         public string CountLabel { get { return Pieces.Count + (Pieces.Count == 1 ? " pc" : " pcs"); } }
         public string MetaLine
@@ -331,6 +346,7 @@ namespace DL2ItemSpawner
         public bool PakLoaded { get; private set; }
         public int PakMatchedCount { get; private set; }
         public string PakPath { get; private set; }
+        public int LoadedIconsCount { get; private set; }
 
         private readonly HashSet<string> _favorites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly string _favoritesPath;
@@ -380,6 +396,40 @@ namespace DL2ItemSpawner
             }
 
             PakMatchedCount = matched;
+        }
+
+        public void ApplyIcons(IconStore store)
+        {
+            if (store == null || store.FileCount == 0)
+            {
+                LoadedIconsCount = 0;
+                return;
+            }
+
+            int matched = 0;
+            foreach (ItemEntry item in AllItems)
+            {
+                ImageSource img = store.GetIcon(item.HudIcon, item.Name);
+                item.IconImage = img;
+                if (img != null) matched++;
+            }
+
+            // Pick a preview image for each armor set (prefer Torso, then Head, then first available)
+            var byId = AllItems.ToDictionary(x => x.Name, x => x.IconImage, StringComparer.OrdinalIgnoreCase);
+            foreach (ArmorSetGroup g in ArmorSets)
+            {
+                ImageSource preview = null;
+                string[] preferredParts = { "Torso", "Head", "Gloves", "Legs", "Shoes" };
+                foreach (string part in preferredParts)
+                {
+                    var piece = g.Pieces.FirstOrDefault(p => string.Equals(p.Part, part, StringComparison.OrdinalIgnoreCase));
+                    if (piece != null && byId.TryGetValue(piece.ItemId, out preview) && preview != null)
+                        break;
+                }
+                g.PreviewImage = preview;
+            }
+
+            LoadedIconsCount = matched;
         }
 
         private static string ResolveFavoritesPath()
@@ -511,7 +561,7 @@ namespace DL2ItemSpawner
             return "Other";
         }
 
-        public List<ItemEntry> Filter(string category, ItemRarity? rarityFilter, string query, string sortMode)
+        public List<ItemEntry> Filter(string category, ItemRarity? rarityFilter, string query, string sortMode, bool ascending = false)
         {
             bool allCat = string.IsNullOrEmpty(category) || category == CatAll;
             bool favCat = category == CatFavorites;
@@ -543,18 +593,19 @@ namespace DL2ItemSpawner
                 result.Add(item);
             }
 
+            int dir = ascending ? 1 : -1;
             if (sortMode == "Name")
-                result.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
+                result.Sort((a, b) => dir * string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
             else if (sortMode == "Rarity")
-                result.Sort((a, b) => { int c = ((int)b.Rarity).CompareTo((int)a.Rarity); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+                result.Sort((a, b) => { int c = ((int)a.Rarity).CompareTo((int)b.Rarity); return c != 0 ? dir * c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
             else if (sortMode == "Tier")
-                result.Sort((a, b) => { int c = b.Tier.CompareTo(a.Tier); if (c != 0) return c; c = ((int)b.Rarity).CompareTo((int)a.Rarity); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+                result.Sort((a, b) => { int c = a.Tier.CompareTo(b.Tier); if (c != 0) return dir * c; c = ((int)a.Rarity).CompareTo((int)b.Rarity); return c != 0 ? dir * c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
             else if (sortMode == "Durability")
-                result.Sort((a, b) => { int c = b.Condition.CompareTo(a.Condition); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+                result.Sort((a, b) => { int c = a.Condition.CompareTo(b.Condition); return c != 0 ? dir * c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
             else if (sortMode == "Price")
-                result.Sort((a, b) => { int c = b.Price.CompareTo(a.Price); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+                result.Sort((a, b) => { int c = a.Price.CompareTo(b.Price); return c != 0 ? dir * c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
             else if (sortMode == "Stack")
-                result.Sort((a, b) => { int c = b.MaxStackCount.CompareTo(a.MaxStackCount); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+                result.Sort((a, b) => { int c = a.MaxStackCount.CompareTo(b.MaxStackCount); return c != 0 ? dir * c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
 
             return result;
         }

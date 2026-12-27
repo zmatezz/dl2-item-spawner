@@ -36,6 +36,7 @@ namespace DL2ItemSpawner
     public sealed class MainWindow : Window
     {
         private readonly ItemDatabase _db;
+        private readonly IconStore _iconStore;
         private readonly SpawnerEngine _engine;
         private readonly DispatcherTimer _searchTimer;
         private readonly DispatcherTimer _armorSearchTimer;
@@ -45,6 +46,7 @@ namespace DL2ItemSpawner
         private string _activeCategory = ItemDatabase.CatAll;
         private ItemRarity? _activeRarity;
         private string _sortMode = "Default";
+        private bool _sortAscending;
         private ItemRarity? _armorRarity;
         private bool _sendToStash;
         private bool _isBusy;
@@ -76,7 +78,13 @@ namespace DL2ItemSpawner
         private ListBox _categoryList;
         private TextBox _searchBox;
         private TextBlock _searchPlaceholder;
-        private ComboBox _sortCombo;
+        private Button _btnSortTrigger;
+        private TextBlock _sortTriggerLabel;
+        private System.Windows.Shapes.Path _sortArrowPath;
+        private Button _btnSortDir;
+        private System.Windows.Shapes.Path _sortDirArrow;
+        private Popup _sortPopup;
+        private readonly Dictionary<string, Button> _sortOptionButtons = new Dictionary<string, Button>();
         private Button _btnViewCards;
         private Button _btnViewList;
         private TextBlock _resultsCountText;
@@ -85,6 +93,9 @@ namespace DL2ItemSpawner
 
         // Right Inspector
         private TextBox _selectedIdBox;
+        private Border _selectedIconFrame;
+        private Image _selectedIconImg;
+        private TextBlock _selectedIconGlyph;
         private TextBlock _selectedNameText;
         private TextBlock _selectedMetaText;
         private Border _selectedStatsCard;
@@ -124,6 +135,7 @@ namespace DL2ItemSpawner
         public MainWindow()
         {
             _db = new ItemDatabase();
+            _iconStore = new IconStore();
             _engine = new SpawnerEngine();
 
             Title = "DL2 Item Spawner";
@@ -339,9 +351,10 @@ namespace DL2ItemSpawner
             if (res.Found)
             {
                 _db.ApplyPakMetadata(res);
+                _db.ApplyIcons(_iconStore);
                 _splashProgress.Value = _splashProgress.Maximum;
-                _splashStatus.Text = string.Format("Loaded real stats for {0:N0} items from data0.pak", _db.PakMatchedCount);
-                await Task.Delay(250);
+                _splashStatus.Text = string.Format("Loaded {0:N0} items from data0.pak", _db.PakMatchedCount);
+                await Task.Delay(220);
                 EnterMainApp(true);
             }
             else
@@ -359,13 +372,16 @@ namespace DL2ItemSpawner
 
             if (pakLoaded)
             {
-                _pakBadgeText.Text = string.Format("data0.pak ({0:N0} items)", _db.PakMatchedCount);
+                _pakBadgeText.Text = _db.LoadedIconsCount > 0
+                    ? string.Format("data0.pak ({0:N0} items, {1:N0} icons)", _db.PakMatchedCount, _db.LoadedIconsCount)
+                    : string.Format("data0.pak ({0:N0} items)", _db.PakMatchedCount);
                 _pakBadgeText.Foreground = Theme.TextMuted;
                 _btnViewCards.IsEnabled = true;
                 _btnViewCards.ToolTip = "Card view";
             }
             else
             {
+                _db.ApplyIcons(_iconStore);
                 _pakBadgeText.Text = "List only";
                 _pakBadgeText.Foreground = Theme.StatusAmber;
                 _btnViewCards.IsEnabled = false;
@@ -374,6 +390,7 @@ namespace DL2ItemSpawner
 
             RefreshCategories();
             UpdateViewModeUi();
+            UpdateSortUi();
             RefreshItemList();
             RefreshArmorSets();
             UpdateRarityChipStyles();
@@ -546,7 +563,7 @@ namespace DL2ItemSpawner
             var topBar = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
             topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -580,16 +597,118 @@ namespace DL2ItemSpawner
             Grid.SetColumn(searchWrap, 0);
             topBar.Children.Add(searchWrap);
 
-            _sortCombo = new ComboBox();
-            _sortCombo.ItemsSource = new[] { "Default", "Durability", "Price", "Stack", "Tier", "Rarity", "Name" };
-            _sortCombo.SelectedIndex = 0;
-            _sortCombo.SelectionChanged += (s, e) =>
+            // Interactive Sort Popup + Direction Toggle Arrow
+            var sortBar = new Border { Background = Theme.BgRail, CornerRadius = new CornerRadius(4), Height = 34 };
+            var sortBarStack = new StackPanel { Orientation = Orientation.Horizontal };
+
+            var sortTriggerContent = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _sortTriggerLabel = new TextBlock { Text = "Sort: Default", FontSize = 12, Foreground = Theme.TextPrimary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            _sortArrowPath = new System.Windows.Shapes.Path
             {
-                string mode = _sortCombo.SelectedItem as string;
-                if (!string.IsNullOrEmpty(mode)) { _sortMode = mode; RefreshItemList(); }
+                Data = Geometry.Parse("M 0 0 L 4 4 L 8 0"),
+                Stroke = Theme.TextMuted,
+                StrokeThickness = 1.5,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(_sortCombo, 2);
-            topBar.Children.Add(_sortCombo);
+            sortTriggerContent.Children.Add(_sortTriggerLabel);
+            sortTriggerContent.Children.Add(_sortArrowPath);
+
+            _btnSortTrigger = new Button
+            {
+                Content = sortTriggerContent,
+                Style = (Style)Resources["GhostButton"],
+                Padding = new Thickness(10, 4, 8, 4),
+                Height = 34
+            };
+            _btnSortTrigger.Click += (s, e) => _sortPopup.IsOpen = !_sortPopup.IsOpen;
+
+            _sortDirArrow = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 4 0 L 4 9 M 1 6 L 4 9 L 7 6"),
+                Stroke = Theme.TextSecondary,
+                StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                Width = 9,
+                Height = 10,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            _btnSortDir = new Button
+            {
+                Content = _sortDirArrow,
+                Style = (Style)Resources["GhostButton"],
+                Width = 30,
+                Height = 34,
+                Padding = new Thickness(0),
+                ToolTip = "Toggle ascending / descending"
+            };
+            _btnSortDir.Click += (s, e) =>
+            {
+                if (_sortMode == "Default") _sortMode = "Name";
+                _sortAscending = !_sortAscending;
+                UpdateSortUi();
+                RefreshItemList();
+            };
+
+            sortBarStack.Children.Add(_btnSortTrigger);
+            sortBarStack.Children.Add(new Border { Width = 1, Background = Theme.Divider, Margin = new Thickness(0, 7, 0, 7) });
+            sortBarStack.Children.Add(_btnSortDir);
+            sortBar.Child = sortBarStack;
+
+            _sortPopup = new Popup
+            {
+                PlacementTarget = sortBar,
+                Placement = PlacementMode.Bottom,
+                StaysOpen = false,
+                AllowsTransparency = true,
+                PopupAnimation = PopupAnimation.Slide
+            };
+            var popupBorder = new Border
+            {
+                Background = Theme.BgRail,
+                BorderBrush = Theme.Divider,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5),
+                Margin = new Thickness(0, 4, 0, 0),
+                MinWidth = 170
+            };
+            var popupStack = new StackPanel();
+            popupStack.Children.Add(new TextBlock { Text = "SORT BY", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextMuted, Margin = new Thickness(8, 3, 8, 5) });
+            foreach (string opt in new[] { "Default", "Name", "Rarity", "Tier", "Durability", "Price", "Stack" })
+            {
+                string mode = opt;
+                var btn = new Button
+                {
+                    Content = mode,
+                    Style = (Style)Resources["GhostButton"],
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(10, 6, 10, 6),
+                    Margin = new Thickness(0, 1, 0, 1),
+                    FontSize = 12
+                };
+                btn.Click += (s, e) =>
+                {
+                    if (_sortMode == mode && mode != "Default")
+                        _sortAscending = !_sortAscending;
+                    else
+                    {
+                        _sortMode = mode;
+                        _sortAscending = (mode == "Name");
+                    }
+                    UpdateSortUi();
+                    RefreshItemList();
+                    _sortPopup.IsOpen = false;
+                };
+                _sortOptionButtons[mode] = btn;
+                popupStack.Children.Add(btn);
+            }
+            popupBorder.Child = popupStack;
+            _sortPopup.Child = popupBorder;
+
+            Grid.SetColumn(sortBar, 2);
+            topBar.Children.Add(sortBar);
 
             // Cards vs List toggle
             var viewToggle = new Border { Background = Theme.BgRail, CornerRadius = new CornerRadius(4), Padding = new Thickness(2), Height = 34 };
@@ -666,10 +785,33 @@ namespace DL2ItemSpawner
             ig.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var sp = new StackPanel();
-            _selectedNameText = new TextBlock { Text = "Select an item", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Theme.TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis };
-            _selectedMetaText = new TextBlock { Text = "Double-click any item to spawn", FontSize = 11.5, Foreground = Theme.TextMuted, Margin = new Thickness(0, 2, 0, 10) };
-            sp.Children.Add(_selectedNameText);
-            sp.Children.Add(_selectedMetaText);
+            var selHeader = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            selHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            selHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            _selectedIconFrame = new Border
+            {
+                Width = 44, Height = 44, CornerRadius = new CornerRadius(6),
+                Background = Theme.BgRail, Margin = new Thickness(0, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var iconStack = new Grid();
+            _selectedIconGlyph = new TextBlock { Text = "❖", FontSize = 18, Foreground = Theme.TextMuted, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            _selectedIconImg = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(4), Visibility = Visibility.Collapsed };
+            iconStack.Children.Add(_selectedIconGlyph);
+            iconStack.Children.Add(_selectedIconImg);
+            _selectedIconFrame.Child = iconStack;
+            Grid.SetColumn(_selectedIconFrame, 0);
+            selHeader.Children.Add(_selectedIconFrame);
+
+            var selTxt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            _selectedNameText = new TextBlock { Text = "Select an item", FontSize = 15.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis };
+            _selectedMetaText = new TextBlock { Text = "Double-click any item to spawn", FontSize = 11.5, Foreground = Theme.TextMuted, Margin = new Thickness(0, 2, 0, 0) };
+            selTxt.Children.Add(_selectedNameText);
+            selTxt.Children.Add(_selectedMetaText);
+            Grid.SetColumn(selTxt, 1);
+            selHeader.Children.Add(selTxt);
+            sp.Children.Add(selHeader);
 
             // Real data0.pak stats card
             _selectedStatsCard = new Border
@@ -921,6 +1063,21 @@ namespace DL2ItemSpawner
             _selectedMetaText.Text = entry.MetaLine + (entry.Rarity != ItemRarity.None ? "  ·  " + entry.Rarity : "");
             UpdateFavButton(entry);
 
+            if (entry.IconImage != null)
+            {
+                _selectedIconImg.Source = entry.IconImage;
+                _selectedIconImg.Visibility = Visibility.Visible;
+                _selectedIconGlyph.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                _selectedIconImg.Source = null;
+                _selectedIconImg.Visibility = Visibility.Collapsed;
+                _selectedIconGlyph.Text = entry.CategoryShortGlyph;
+                _selectedIconGlyph.Foreground = entry.CategoryAccentBrush;
+                _selectedIconGlyph.Visibility = Visibility.Visible;
+            }
+
             if (entry.HasPakData)
             {
                 _selectedStatsCard.Visibility = Visibility.Visible;
@@ -996,13 +1153,22 @@ namespace DL2ItemSpawner
             iconBox.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
             iconBox.SetValue(Border.BackgroundProperty, Theme.BgRail);
             iconBox.SetValue(Grid.ColumnProperty, 0);
+            var iconHost = new FrameworkElementFactory(typeof(Grid));
             var gl = new FrameworkElementFactory(typeof(TextBlock));
             gl.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("CategoryShortGlyph"));
             gl.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("CategoryAccentBrush"));
+            gl.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("GlyphVisibility"));
             gl.SetValue(TextBlock.FontSizeProperty, 13.0);
             gl.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             gl.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
-            iconBox.AppendChild(gl);
+            var img = new FrameworkElementFactory(typeof(Image));
+            img.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding("IconImage"));
+            img.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("RealIconVisibility"));
+            img.SetValue(Image.StretchProperty, Stretch.Uniform);
+            img.SetValue(FrameworkElement.MarginProperty, new Thickness(3));
+            iconHost.AppendChild(gl);
+            iconHost.AppendChild(img);
+            iconBox.AppendChild(iconHost);
             grid.AppendChild(iconBox);
 
             var mid = new FrameworkElementFactory(typeof(StackPanel));
@@ -1179,9 +1345,29 @@ namespace DL2ItemSpawner
                 if (rows[i].Name == _activeCategory) { _categoryList.SelectedIndex = i; break; }
         }
 
+        private void UpdateSortUi()
+        {
+            _sortTriggerLabel.Text = "Sort: " + _sortMode;
+            // Down arrow = descending, Up arrow = ascending
+            _sortDirArrow.Data = Geometry.Parse(_sortAscending
+                ? "M 4 9 L 4 0 M 1 3 L 4 0 L 7 3"
+                : "M 4 0 L 4 9 M 1 6 L 4 9 L 7 6");
+            _sortDirArrow.Stroke = _sortMode == "Default" ? Theme.TextMuted : Theme.Accent;
+
+            foreach (var kv in _sortOptionButtons)
+            {
+                bool active = kv.Key == _sortMode;
+                kv.Value.Background = active ? Theme.BgSelected : Brushes.Transparent;
+                kv.Value.Foreground = active ? Theme.TextPrimary : Theme.TextSecondary;
+                kv.Value.Content = active && kv.Key != "Default"
+                    ? kv.Key + (_sortAscending ? "   ↑" : "   ↓")
+                    : kv.Key;
+            }
+        }
+
         private void RefreshItemList()
         {
-            List<ItemEntry> filtered = _db.Filter(_activeCategory, _activeRarity, _searchBox.Text, _sortMode);
+            List<ItemEntry> filtered = _db.Filter(_activeCategory, _activeRarity, _searchBox.Text, _sortMode, _sortAscending);
             _itemList.ItemsSource = filtered;
             _resultsCountText.Text = string.Format("{0:N0} items", filtered.Count);
         }

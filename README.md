@@ -63,6 +63,12 @@ dl2-item-spawner/
 
 ---
 
+## Imagens reais dos itens (opcional)
+
+O app lê os metadados (`Condition`, `Price`, `MaxStackCount`, `Rank`, `Color`, `HudIcon`) direto do `data0.pak` do jogo instalado. As texturas dos ícones ficam em `ph\work\data_platform\pc\assets\gui_common_pc.rpack`.
+
+Se você extrair esse `.rpack` para PNG/JPG usando uma ferramenta da comunidade (ex.: [RenaissancePack](https://github.com/MrMemes20/RenaissancePack---A-Dying-Light-RPack-Extractor-and-Repacker) ou *Texture Extraction and Injection Tools* no Nexus Mods), basta colocar os arquivos em uma pasta chamada `icons\` ao lado do `DL2ItemSpawner.exe`. O app detecta e exibe as imagens automaticamente nos cards, no painel lateral e nos `Armor Sets`.
+
 ## Recompilar localmente
 
 Requer apenas Windows 10/11 (`.NET Framework 4.x` já vem instalado):
