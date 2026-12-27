@@ -25,6 +25,72 @@ namespace DL2ItemSpawner
         public static readonly Brush StatusAmber = Freeze("#F5A623");
         public static readonly Brush StatusAmberBg = Freeze("#2B2314");
 
+        // Rarity colors (matching Dying Light 2 aesthetic)
+        public static readonly Brush RarityExotic = Freeze("#FF4D5A");
+        public static readonly Brush RarityExoticBg = Freeze("#3A151B");
+        public static readonly Brush RarityLegendary = Freeze("#FFD166");
+        public static readonly Brush RarityLegendaryBg = Freeze("#382C13");
+        public static readonly Brush RarityArtifact = Freeze("#FF9F1C");
+        public static readonly Brush RarityArtifactBg = Freeze("#35220F");
+        public static readonly Brush RarityUnique = Freeze("#B388FF");
+        public static readonly Brush RarityUniqueBg = Freeze("#26193B");
+        public static readonly Brush RarityRare = Freeze("#4EA8DE");
+        public static readonly Brush RarityRareBg = Freeze("#142738");
+        public static readonly Brush RarityUncommon = Freeze("#52B788");
+        public static readonly Brush RarityUncommonBg = Freeze("#142B22");
+        public static readonly Brush RarityCommon = Freeze("#A0A8B8");
+        public static readonly Brush RarityCommonBg = Freeze("#22262E");
+
+        public static Brush GetRarityBrush(ItemRarity rarity)
+        {
+            switch (rarity)
+            {
+                case ItemRarity.Exotic: return RarityExotic;
+                case ItemRarity.Legendary: return RarityLegendary;
+                case ItemRarity.Artifact: return RarityArtifact;
+                case ItemRarity.Unique: return RarityUnique;
+                case ItemRarity.Rare: return RarityRare;
+                case ItemRarity.Uncommon: return RarityUncommon;
+                case ItemRarity.Common: return RarityCommon;
+                default: return TextMuted;
+            }
+        }
+
+        public static Brush GetRarityBgBrush(ItemRarity rarity)
+        {
+            switch (rarity)
+            {
+                case ItemRarity.Exotic: return RarityExoticBg;
+                case ItemRarity.Legendary: return RarityLegendaryBg;
+                case ItemRarity.Artifact: return RarityArtifactBg;
+                case ItemRarity.Unique: return RarityUniqueBg;
+                case ItemRarity.Rare: return RarityRareBg;
+                case ItemRarity.Uncommon: return RarityUncommonBg;
+                case ItemRarity.Common: return RarityCommonBg;
+                default: return BgCard;
+            }
+        }
+
+        public static Brush GetCategoryBrush(string category)
+        {
+            switch (category)
+            {
+                case "Weapons": return Freeze("#F5A623");
+                case "Firearms": return Freeze("#FF6B6B");
+                case "Craftplans": return Freeze("#4EA8DE");
+                case "Throwables": return Freeze("#FF9F1C");
+                case "Ammo & Bullets": return Freeze("#E0C068");
+                case "Potions & Boosters": return Freeze("#52B788");
+                case "Mods & Charms": return Freeze("#B388FF");
+                case "Outfits & Gear": return Freeze("#64DFDF");
+                case "Collectables": return Freeze("#A8DADC");
+                case "Valuables": return Freeze("#FFD166");
+                case "Quest & Events": return Freeze("#F28482");
+                case "Tower Raid": return Freeze("#9B72CF");
+                default: return TextSecondary;
+            }
+        }
+
         private static Brush Freeze(string hex)
         {
             var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex);

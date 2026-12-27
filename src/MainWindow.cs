@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace DL2ItemSpawner
@@ -29,7 +32,8 @@ namespace DL2ItemSpawner
     {
         public string Name { get; set; }
         public int Count { get; set; }
-        public string DisplayName { get { return Name == ItemDatabase.CatFavorites ? "★ Favorites" : Name; } }
+        public string Glyph { get { return Name == ItemDatabase.CatAll ? "❖" : (Name == ItemDatabase.CatFavorites ? "★" : ItemMetadata.GetGlyphForCategory(Name)); } }
+        public Brush AccentBrush { get { return Name == ItemDatabase.CatFavorites ? Theme.Accent : Theme.GetCategoryBrush(Name); } }
     }
 
     public sealed class MainWindow : Window
@@ -37,27 +41,40 @@ namespace DL2ItemSpawner
         private readonly ItemDatabase _db;
         private readonly SpawnerEngine _engine;
         private readonly DispatcherTimer _searchTimer;
+        private readonly DispatcherTimer _armorSearchTimer;
         private readonly DispatcherTimer _watchdogTimer;
         private readonly ObservableCollection<QueueItem> _queue = new ObservableCollection<QueueItem>();
 
         private string _activeCategory = ItemDatabase.CatAll;
+        private ItemRarity? _activeRarity;
+        private string _sortMode = "Default";
+        private ItemRarity? _armorRarity;
         private bool _sendToStash;
         private bool _isBusy;
+        private bool _showingArmorTab;
 
-        // UI Controls
+        // Shared Header UI
         private Border _statusBadge;
         private TextBlock _statusDot;
         private TextBlock _statusText;
         private Button _btnAttach;
         private Button _btnAdmin;
+        private Button _tabItemsBtn;
+        private Button _tabArmorBtn;
+        private Grid _itemsView;
+        private Grid _armorView;
 
+        // Items View UI
         private ListBox _categoryList;
         private TextBox _searchBox;
         private TextBlock _searchPlaceholder;
+        private ComboBox _sortCombo;
         private TextBlock _resultsCountText;
         private ListBox _itemList;
+        private readonly Dictionary<string, Button> _rarityChips = new Dictionary<string, Button>();
 
         private TextBox _selectedIdBox;
+        private TextBlock _selectedMetaText;
         private TextBox _qtyBox;
         private Button _btnDestInv;
         private Button _btnDestStash;
@@ -74,33 +91,51 @@ namespace DL2ItemSpawner
         private TextBlock _lastAmountText;
         private TextBlock _lastDurabilityText;
         private TextBlock _lastPriceText;
+
+        // Armor Sets View UI
+        private TextBox _armorSearchBox;
+        private TextBlock _armorSearchPlaceholder;
+        private TextBlock _armorCountText;
+        private ListBox _armorSetList;
+        private TextBlock _selectedSetTitle;
+        private TextBlock _selectedSetMeta;
+        private ItemsControl _armorPiecesList;
+        private Button _btnArmorDestInv;
+        private Button _btnArmorDestStash;
+        private Button _btnSpawnSet;
+        private readonly Dictionary<string, Button> _armorRarityChips = new Dictionary<string, Button>();
+        private ArmorSetGroup _selectedSet;
+
+        // Footer
         private TextBlock _logStatusText;
-        private Border _logBanner;
 
         public MainWindow()
         {
             _db = new ItemDatabase();
             _engine = new SpawnerEngine();
 
-            Title = "DL2 Item Spawner — Portable";
-            Width = 1140;
-            Height = 720;
-            MinWidth = 960;
-            MinHeight = 600;
+            Title = "DL2 Item Spawner — v1.1.0";
+            Width = 1220;
+            Height = 760;
+            MinWidth = 1020;
+            MinHeight = 640;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = Theme.BgWindow;
             Foreground = Theme.TextPrimary;
             FontFamily = new FontFamily("Segoe UI");
 
-            Resources.MergedDictionaries.Add(Theme.CreateResourceDictionary());
-            BuildLayout();
+            ImageSource appIcon = LoadEmbeddedIcon();
+            if (appIcon != null)
+                Icon = appIcon;
 
-            _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-            _searchTimer.Tick += (s, e) =>
-            {
-                _searchTimer.Stop();
-                RefreshItemList();
-            };
+            Resources.MergedDictionaries.Add(Theme.CreateResourceDictionary());
+            BuildLayout(appIcon);
+
+            _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
+            _searchTimer.Tick += (s, e) => { _searchTimer.Stop(); RefreshItemList(); };
+
+            _armorSearchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
+            _armorSearchTimer.Tick += (s, e) => { _armorSearchTimer.Stop(); RefreshArmorSets(); };
 
             _watchdogTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
             _watchdogTimer.Tick += OnWatchdogTick;
@@ -108,27 +143,44 @@ namespace DL2ItemSpawner
 
             RefreshCategories();
             RefreshItemList();
+            RefreshArmorSets();
+            UpdateRarityChipStyles();
+            UpdateArmorRarityChipStyles();
             UpdateDestinationButtons();
+            UpdateTabStyles();
             UpdateAttachUi(false, "Disconnected — Launch Dying Light 2 and click Attach");
 
-            Closing += (s, e) =>
-            {
-                _watchdogTimer.Stop();
-                _engine.Dispose();
-            };
+            Closing += (s, e) => { _watchdogTimer.Stop(); _engine.Dispose(); };
             Loaded += async (s, e) =>
             {
-                // Auto-attempt attach silently if the game is already running
                 await Task.Delay(250);
                 if (Process.GetProcessesByName(SpawnerEngine.ProcessName).Length > 0)
                     await TryAttachAsync();
             };
         }
 
-        private void BuildLayout()
+        private static ImageSource LoadEmbeddedIcon()
+        {
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                using (Stream s = asm.GetManifestResourceStream("DL2ItemSpawner.app.ico"))
+                {
+                    if (s == null) return null;
+                    var dec = new IconBitmapDecoder(s, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    return dec.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void BuildLayout(ImageSource appIcon)
         {
             var root = new Grid();
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(60) });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(64) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
 
@@ -143,29 +195,24 @@ namespace DL2ItemSpawner
 
             var headerGrid = new Grid();
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var titleStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var logoBadge = new Border
+            // Logo + Title
+            var titleStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 26, 0) };
+            if (appIcon != null)
             {
-                Width = 30,
-                Height = 30,
-                CornerRadius = new CornerRadius(6),
-                Background = Theme.AccentSoft,
-                BorderBrush = Theme.Accent,
-                BorderThickness = new Thickness(1.2),
-                Margin = new Thickness(0, 0, 10, 0),
-                Child = new TextBlock
+                titleStack.Children.Add(new Border
                 {
-                    Text = "DL2",
-                    Foreground = Theme.Accent,
-                    FontWeight = FontWeights.ExtraBold,
-                    FontSize = 11,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
-            };
+                    Width = 36,
+                    Height = 36,
+                    CornerRadius = new CornerRadius(8),
+                    ClipToBounds = true,
+                    Margin = new Thickness(0, 0, 11, 0),
+                    Child = new Image { Source = appIcon, Stretch = Stretch.UniformToFill }
+                });
+            }
             var titleTextStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titleTextStack.Children.Add(new TextBlock
             {
@@ -176,14 +223,51 @@ namespace DL2ItemSpawner
             });
             titleTextStack.Children.Add(new TextBlock
             {
-                Text = string.Format("Portable • {0:N0} internal item IDs", _db.AllItems.Count),
-                FontSize = 11,
+                Text = string.Format("Portable v1.1 • {0:N0} items • {1} armor sets", _db.AllItems.Count, _db.ArmorSets.Count),
+                FontSize = 10.5,
                 Foreground = Theme.TextSecondary
             });
-            titleStack.Children.Add(logoBadge);
             titleStack.Children.Add(titleTextStack);
             Grid.SetColumn(titleStack, 0);
             headerGrid.Children.Add(titleStack);
+
+            // Top Navigation Tabs
+            var navPanel = new Border
+            {
+                Background = Theme.BgInput,
+                BorderBrush = Theme.BorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(3),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var navStack = new StackPanel { Orientation = Orientation.Horizontal };
+            _tabItemsBtn = new Button
+            {
+                Content = "Items",
+                Style = (Style)Resources["SecondaryButton"],
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(16, 6, 16, 6),
+                FontSize = 12
+            };
+            _tabItemsBtn.Click += (s, e) => { _showingArmorTab = false; UpdateTabStyles(); };
+
+            _tabArmorBtn = new Button
+            {
+                Content = string.Format("Armor Sets ({0})", _db.ArmorSets.Count),
+                Style = (Style)Resources["SecondaryButton"],
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(16, 6, 16, 6),
+                Margin = new Thickness(3, 0, 0, 0),
+                FontSize = 12
+            };
+            _tabArmorBtn.Click += (s, e) => { _showingArmorTab = true; UpdateTabStyles(); };
+
+            navStack.Children.Add(_tabItemsBtn);
+            navStack.Children.Add(_tabArmorBtn);
+            navPanel.Child = navStack;
+            Grid.SetColumn(navPanel, 1);
+            headerGrid.Children.Add(navPanel);
 
             // Right header controls
             var rightHeader = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -235,31 +319,74 @@ namespace DL2ItemSpawner
             };
             rightHeader.Children.Add(_btnAttach);
 
-            Grid.SetColumn(rightHeader, 2);
+            Grid.SetColumn(rightHeader, 3);
             headerGrid.Children.Add(rightHeader);
             header.Child = headerGrid;
             Grid.SetRow(header, 0);
             root.Children.Add(header);
 
-            // ========== MAIN CONTENT ==========
-            var body = new Grid { Margin = new Thickness(14, 14, 14, 10) };
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(195) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(360) });
+            // ========== MAIN CONTENT CONTAINER ==========
+            var contentHost = new Grid();
+            _itemsView = BuildItemsView();
+            _armorView = BuildArmorSetsView();
+            contentHost.Children.Add(_itemsView);
+            contentHost.Children.Add(_armorView);
+            Grid.SetRow(contentHost, 1);
+            root.Children.Add(contentHost);
 
-            // --- LEFT: Categories ---
+            // ========== FOOTER ==========
+            var logBanner = new Border
+            {
+                Background = Theme.BgPanel,
+                BorderBrush = Theme.BorderBrush,
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(18, 0, 18, 0)
+            };
+            var footerGrid = new Grid();
+            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _logStatusText = new TextBlock
+            {
+                Text = "Ready. Double-click any item to spawn directly to your Inventory or Stash.",
+                FontSize = 11.5,
+                Foreground = Theme.TextSecondary,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(_logStatusText, 0);
+            footerGrid.Children.Add(_logStatusText);
+
+            var tipText = new TextBlock
+            {
+                Text = "Tip: Use Armor Sets tab to spawn complete outfits at once",
+                FontSize = 11,
+                Foreground = Theme.TextMuted,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(tipText, 1);
+            footerGrid.Children.Add(tipText);
+
+            logBanner.Child = footerGrid;
+            Grid.SetRow(logBanner, 2);
+            root.Children.Add(logBanner);
+
+            Content = root;
+        }
+
+        private Grid BuildItemsView()
+        {
+            var body = new Grid { Margin = new Thickness(14, 14, 14, 10) };
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(206) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(365) });
+
+            // LEFT: Categories
             var catCard = MakeCard(new Thickness(8));
             var catDock = new DockPanel();
-            var catHeader = new TextBlock
-            {
-                Text = "CATEGORIES",
-                FontSize = 10.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = Theme.TextSecondary,
-                Margin = new Thickness(8, 4, 8, 8)
-            };
+            var catHeader = MakeSectionLabel("CATEGORIES");
+            catHeader.Margin = new Thickness(8, 4, 8, 8);
             DockPanel.SetDock(catHeader, Dock.Top);
             catDock.Children.Add(catHeader);
 
@@ -284,15 +411,21 @@ namespace DL2ItemSpawner
             Grid.SetColumn(catCard, 0);
             body.Children.Add(catCard);
 
-            // --- CENTER: Search + Item Browser ---
+            // CENTER: Search + Rarity Chips + Sort + Virtualized Item Cards
             var browserCard = MakeCard(new Thickness(10));
             var browserGrid = new Grid();
             browserGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             browserGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            browserGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             browserGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            // Search Box with placeholder
-            var searchWrap = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            // Search + Sort row
+            var topBar = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
+
+            var searchWrap = new Grid();
             _searchBox = new TextBox { Padding = new Thickness(10, 8, 30, 8) };
             _searchBox.TextChanged += (s, e) =>
             {
@@ -302,14 +435,14 @@ namespace DL2ItemSpawner
             };
             _searchPlaceholder = new TextBlock
             {
-                Text = "Search items (multi-word supported, e.g. katana legend)...",
+                Text = "Search name, ID or type (e.g. katana exotic, bat fire)...",
                 Foreground = Theme.TextMuted,
                 FontSize = 12,
                 IsHitTestVisible = false,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(12, 0, 0, 0)
             };
-            var clearSearchBtn = new Button
+            var clearBtn = new Button
             {
                 Content = "×",
                 Width = 24,
@@ -321,15 +454,79 @@ namespace DL2ItemSpawner
                 Cursor = Cursors.Hand,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 4, 0),
-                ToolTip = "Clear search"
+                Margin = new Thickness(0, 0, 4, 0)
             };
-            clearSearchBtn.Click += (s, e) => { _searchBox.Text = ""; _searchBox.Focus(); };
+            clearBtn.Click += (s, e) => { _searchBox.Text = ""; _searchBox.Focus(); };
             searchWrap.Children.Add(_searchBox);
             searchWrap.Children.Add(_searchPlaceholder);
-            searchWrap.Children.Add(clearSearchBtn);
-            Grid.SetRow(searchWrap, 0);
-            browserGrid.Children.Add(searchWrap);
+            searchWrap.Children.Add(clearBtn);
+            Grid.SetColumn(searchWrap, 0);
+            topBar.Children.Add(searchWrap);
+
+            _sortCombo = new ComboBox
+            {
+                FontSize = 12,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(8, 6, 8, 6),
+                Background = Theme.BgInput,
+                Foreground = Theme.TextPrimary,
+                BorderBrush = Theme.BorderBrush
+            };
+            _sortCombo.Items.Add(new ComboBoxItem { Content = "Sort: Default", Tag = "Default", IsSelected = true });
+            _sortCombo.Items.Add(new ComboBoxItem { Content = "Sort: Name A–Z", Tag = "Name" });
+            _sortCombo.Items.Add(new ComboBoxItem { Content = "Sort: Rarity ↓", Tag = "Rarity" });
+            _sortCombo.Items.Add(new ComboBoxItem { Content = "Sort: Tier ↓", Tag = "Tier" });
+            _sortCombo.SelectionChanged += (s, e) =>
+            {
+                var cbi = _sortCombo.SelectedItem as ComboBoxItem;
+                if (cbi != null)
+                {
+                    _sortMode = (string)cbi.Tag;
+                    RefreshItemList();
+                }
+            };
+            Grid.SetColumn(_sortCombo, 2);
+            topBar.Children.Add(_sortCombo);
+
+            Grid.SetRow(topBar, 0);
+            browserGrid.Children.Add(topBar);
+
+            // Rarity filter chips
+            var rarityWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var rarityOpts = new[]
+            {
+                new Tuple<string, ItemRarity?>("All", null),
+                new Tuple<string, ItemRarity?>("Exotic", ItemRarity.Exotic),
+                new Tuple<string, ItemRarity?>("Legendary", ItemRarity.Legendary),
+                new Tuple<string, ItemRarity?>("Artifact", ItemRarity.Artifact),
+                new Tuple<string, ItemRarity?>("Unique", ItemRarity.Unique),
+                new Tuple<string, ItemRarity?>("Rare", ItemRarity.Rare),
+                new Tuple<string, ItemRarity?>("Uncommon", ItemRarity.Uncommon),
+                new Tuple<string, ItemRarity?>("Common", ItemRarity.Common)
+            };
+            foreach (var opt in rarityOpts)
+            {
+                string key = opt.Item1;
+                ItemRarity? val = opt.Item2;
+                var chip = new Button
+                {
+                    Content = key,
+                    Style = (Style)Resources["SecondaryButton"],
+                    Padding = new Thickness(9, 3, 9, 3),
+                    Margin = new Thickness(0, 0, 5, 4),
+                    FontSize = 10.5
+                };
+                chip.Click += (s, e) =>
+                {
+                    _activeRarity = val;
+                    UpdateRarityChipStyles();
+                    RefreshItemList();
+                };
+                _rarityChips[key] = chip;
+                rarityWrap.Children.Add(chip);
+            }
+            Grid.SetRow(rarityWrap, 1);
+            browserGrid.Children.Add(rarityWrap);
 
             _resultsCountText = new TextBlock
             {
@@ -337,7 +534,7 @@ namespace DL2ItemSpawner
                 Foreground = Theme.TextSecondary,
                 Margin = new Thickness(2, 0, 2, 6)
             };
-            Grid.SetRow(_resultsCountText, 1);
+            Grid.SetRow(_resultsCountText, 2);
             browserGrid.Children.Add(_resultsCountText);
 
             _itemList = new ListBox
@@ -346,7 +543,7 @@ namespace DL2ItemSpawner
                 BorderBrush = Theme.BorderBrush,
                 BorderThickness = new Thickness(1),
                 ItemContainerStyle = (Style)Resources["DarkListItem"],
-                ItemTemplate = BuildItemTemplate()
+                ItemTemplate = BuildItemCardTemplate()
             };
             VirtualizingPanel.SetIsVirtualizing(_itemList, true);
             VirtualizingPanel.SetVirtualizationMode(_itemList, VirtualizationMode.Recycling);
@@ -359,6 +556,10 @@ namespace DL2ItemSpawner
                 if (entry != null)
                 {
                     _selectedIdBox.Text = entry.Name;
+                    _selectedMetaText.Text = string.Format("{0}  •  {1}{2}",
+                        entry.DisplayName,
+                        entry.MetaLine,
+                        entry.Rarity != ItemRarity.None ? "  •  " + entry.Rarity : "");
                     UpdateFavButton(entry);
                 }
             };
@@ -372,13 +573,13 @@ namespace DL2ItemSpawner
                 }
             };
 
-            Grid.SetRow(_itemList, 2);
+            Grid.SetRow(_itemList, 3);
             browserGrid.Children.Add(_itemList);
             browserCard.Child = browserGrid;
             Grid.SetColumn(browserCard, 2);
             body.Children.Add(browserCard);
 
-            // --- RIGHT: Spawn Controls, Queue & Last Spawned ---
+            // RIGHT: Spawn Controls + Queue + Last Spawned Viewer
             var rightStack = new Grid();
             rightStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             rightStack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
@@ -386,26 +587,29 @@ namespace DL2ItemSpawner
             rightStack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
             rightStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Card 1: Spawn Action
             var spawnCard = MakeCard(new Thickness(14));
             var sp = new StackPanel();
-
-            sp.Children.Add(MakeSectionLabel("ITEM ID (OR TYPE CUSTOM)"));
+            sp.Children.Add(MakeSectionLabel("SELECTED / CUSTOM ITEM ID"));
             _selectedIdBox = new TextBox
             {
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 12,
                 Padding = new Thickness(9, 8, 9, 8),
-                Margin = new Thickness(0, 4, 0, 8)
+                Margin = new Thickness(0, 4, 0, 4)
             };
-            _selectedIdBox.KeyDown += async (s, e) =>
-            {
-                if (e.Key == Key.Enter)
-                    await SpawnCurrentAsync();
-            };
+            _selectedIdBox.KeyDown += async (s, e) => { if (e.Key == Key.Enter) await SpawnCurrentAsync(); };
             sp.Children.Add(_selectedIdBox);
 
-            // Quick utility row: Favorite / Copy / Add to Queue
+            _selectedMetaText = new TextBlock
+            {
+                Text = "Pick an item from the list or paste an ID",
+                FontSize = 10.5,
+                Foreground = Theme.TextMuted,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(2, 0, 0, 10)
+            };
+            sp.Children.Add(_selectedMetaText);
+
             var utilRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             utilRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             utilRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
@@ -424,7 +628,7 @@ namespace DL2ItemSpawner
                 if (!string.IsNullOrWhiteSpace(_selectedIdBox.Text))
                 {
                     Clipboard.SetText(_selectedIdBox.Text.Trim());
-                    SetLog("Copied ID to clipboard: " + _selectedIdBox.Text.Trim(), false, false);
+                    SetLog("Copied ID: " + _selectedIdBox.Text.Trim(), false, false);
                 }
             };
             Grid.SetColumn(_btnCopy, 2);
@@ -436,7 +640,6 @@ namespace DL2ItemSpawner
             utilRow.Children.Add(_btnAddQueue);
             sp.Children.Add(utilRow);
 
-            // Quantity
             sp.Children.Add(MakeSectionLabel("QUANTITY"));
             _qtyBox = new TextBox
             {
@@ -465,7 +668,6 @@ namespace DL2ItemSpawner
             }
             sp.Children.Add(presetPanel);
 
-            // Destination
             sp.Children.Add(MakeSectionLabel("DESTINATION"));
             var destGrid = new Grid { Margin = new Thickness(0, 4, 0, 14) };
             destGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -492,12 +694,11 @@ namespace DL2ItemSpawner
             };
             _btnSpawn.Click += async (s, e) => await SpawnCurrentAsync();
             sp.Children.Add(_btnSpawn);
-
             spawnCard.Child = sp;
             Grid.SetRow(spawnCard, 0);
             rightStack.Children.Add(spawnCard);
 
-            // Card 2: Spawn Queue
+            // Queue card
             var queueCard = MakeCard(new Thickness(12));
             var qGrid = new Grid();
             qGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -536,11 +737,7 @@ namespace DL2ItemSpawner
             qBtnRow.Children.Add(_btnSpawnQueue);
 
             _btnRemoveQueue = new Button { Content = "Remove", Style = (Style)Resources["SecondaryButton"] };
-            _btnRemoveQueue.Click += (s, e) =>
-            {
-                var qi = _queueList.SelectedItem as QueueItem;
-                if (qi != null) _queue.Remove(qi);
-            };
+            _btnRemoveQueue.Click += (s, e) => { var qi = _queueList.SelectedItem as QueueItem; if (qi != null) _queue.Remove(qi); };
             Grid.SetColumn(_btnRemoveQueue, 2);
             qBtnRow.Children.Add(_btnRemoveQueue);
 
@@ -555,7 +752,7 @@ namespace DL2ItemSpawner
             Grid.SetRow(queueCard, 2);
             rightStack.Children.Add(queueCard);
 
-            // Card 3: Last Spawned Viewer
+            // Last spawned stats
             var lastCard = MakeCard(new Thickness(12));
             var lastStack = new StackPanel();
             lastStack.Children.Add(MakeSectionLabel("LAST SPAWNED ITEM VIEWER"));
@@ -563,7 +760,6 @@ namespace DL2ItemSpawner
             statsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             statsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             statsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
             _lastAmountText = AddStatTile(statsGrid, 0, "AMOUNT", "—");
             _lastDurabilityText = AddStatTile(statsGrid, 1, "DURABILITY", "—");
             _lastPriceText = AddStatTile(statsGrid, 2, "PRICE", "—");
@@ -574,100 +770,287 @@ namespace DL2ItemSpawner
 
             Grid.SetColumn(rightStack, 4);
             body.Children.Add(rightStack);
+            return body;
+        }
 
-            Grid.SetRow(body, 1);
-            root.Children.Add(body);
+        private Grid BuildArmorSetsView()
+        {
+            var body = new Grid { Margin = new Thickness(14, 14, 14, 10), Visibility = Visibility.Collapsed };
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(410) });
 
-            // ========== FOOTER STATUS BAR ==========
-            _logBanner = new Border
+            // LEFT: Set Browser
+            var leftCard = MakeCard(new Thickness(12));
+            var leftGrid = new Grid();
+            leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            leftGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+            var searchWrap = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            _armorSearchBox = new TextBox { Padding = new Thickness(10, 8, 30, 8) };
+            _armorSearchBox.TextChanged += (s, e) =>
             {
-                Background = Theme.BgPanel,
-                BorderBrush = Theme.BorderBrush,
-                BorderThickness = new Thickness(0, 1, 0, 0),
-                Padding = new Thickness(18, 0, 18, 0)
+                _armorSearchPlaceholder.Visibility = string.IsNullOrEmpty(_armorSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+                _armorSearchTimer.Stop();
+                _armorSearchTimer.Start();
             };
-            var footerGrid = new Grid();
-            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            _logStatusText = new TextBlock
+            _armorSearchPlaceholder = new TextBlock
             {
-                Text = "Ready. Double-click any item to spawn, or type a custom ID.",
-                FontSize = 11.5,
-                Foreground = Theme.TextSecondary,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(_logStatusText, 0);
-            footerGrid.Children.Add(_logStatusText);
-
-            var tipText = new TextBlock
-            {
-                Text = "Tip: Double-click item to spawn",
-                FontSize = 11,
+                Text = "Search armor sets (e.g. Healer, Ranger, Blackout, Tank, Army)...",
                 Foreground = Theme.TextMuted,
-                VerticalAlignment = VerticalAlignment.Center
+                FontSize = 12,
+                IsHitTestVisible = false,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 0, 0)
             };
-            Grid.SetColumn(tipText, 1);
-            footerGrid.Children.Add(tipText);
+            searchWrap.Children.Add(_armorSearchBox);
+            searchWrap.Children.Add(_armorSearchPlaceholder);
+            Grid.SetRow(searchWrap, 0);
+            leftGrid.Children.Add(searchWrap);
 
-            _logBanner.Child = footerGrid;
-            Grid.SetRow(_logBanner, 2);
-            root.Children.Add(_logBanner);
-
-            Content = root;
-        }
-
-        private static Border MakeCard(Thickness padding)
-        {
-            return new Border
+            // Armor rarity chips
+            var rWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var opts = new[]
             {
-                Background = Theme.BgPanel,
-                BorderBrush = Theme.BorderBrush,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = padding
+                new Tuple<string, ItemRarity?>("All", null),
+                new Tuple<string, ItemRarity?>("Artifact (Orange)", ItemRarity.Artifact),
+                new Tuple<string, ItemRarity?>("Unique (Violet)", ItemRarity.Unique),
+                new Tuple<string, ItemRarity?>("Rare (Blue)", ItemRarity.Rare),
+                new Tuple<string, ItemRarity?>("Uncommon (Green)", ItemRarity.Uncommon),
+                new Tuple<string, ItemRarity?>("Common (White)", ItemRarity.Common),
+                new Tuple<string, ItemRarity?>("Base", ItemRarity.None)
             };
-        }
-
-        private static TextBlock MakeSectionLabel(string text)
-        {
-            return new TextBlock
+            foreach (var o in opts)
             {
-                Text = text,
-                FontSize = 10.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = Theme.TextSecondary
-            };
-        }
+                string key = o.Item1;
+                ItemRarity? val = o.Item2;
+                var chip = new Button
+                {
+                    Content = key,
+                    Style = (Style)Resources["SecondaryButton"],
+                    Padding = new Thickness(9, 4, 9, 4),
+                    Margin = new Thickness(0, 0, 5, 4),
+                    FontSize = 11
+                };
+                chip.Click += (s, e) =>
+                {
+                    _armorRarity = val;
+                    UpdateArmorRarityChipStyles();
+                    RefreshArmorSets();
+                };
+                _armorRarityChips[key] = chip;
+                rWrap.Children.Add(chip);
+            }
+            Grid.SetRow(rWrap, 1);
+            leftGrid.Children.Add(rWrap);
 
-        private static TextBlock AddStatTile(Grid parent, int col, string label, string value)
-        {
-            var box = new Border
+            _armorCountText = new TextBlock { FontSize = 11, Foreground = Theme.TextSecondary, Margin = new Thickness(2, 0, 2, 6) };
+            Grid.SetRow(_armorCountText, 2);
+            leftGrid.Children.Add(_armorCountText);
+
+            _armorSetList = new ListBox
             {
                 Background = Theme.BgInput,
                 BorderBrush = Theme.BorderBrush,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(8, 6, 8, 6),
-                Margin = new Thickness(col == 0 ? 0 : 4, 0, col == 2 ? 0 : 4, 0)
+                ItemContainerStyle = (Style)Resources["DarkListItem"],
+                ItemTemplate = BuildArmorSetCardTemplate()
             };
-            var st = new StackPanel();
-            st.Children.Add(new TextBlock { Text = label, FontSize = 9.5, Foreground = Theme.TextMuted, FontWeight = FontWeights.Bold });
-            var val = new TextBlock { Text = value, FontSize = 13.5, Foreground = Theme.TextPrimary, FontWeight = FontWeights.SemiBold, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 2, 0, 0) };
-            st.Children.Add(val);
-            box.Child = st;
-            Grid.SetColumn(box, col);
-            parent.Children.Add(box);
-            return val;
+            _armorSetList.SelectionChanged += (s, e) =>
+            {
+                _selectedSet = _armorSetList.SelectedItem as ArmorSetGroup;
+                RenderSelectedArmorSet();
+            };
+            Grid.SetRow(_armorSetList, 3);
+            leftGrid.Children.Add(_armorSetList);
+            leftCard.Child = leftGrid;
+            Grid.SetColumn(leftCard, 0);
+            body.Children.Add(leftCard);
+
+            // RIGHT: Selected Set Pieces + Spawn Full Set
+            var rightCard = MakeCard(new Thickness(16));
+            var rGrid = new Grid();
+            rGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            rGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            rGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var headerStack = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            headerStack.Children.Add(MakeSectionLabel("SELECTED ARMOR SET"));
+            _selectedSetTitle = new TextBlock
+            {
+                Text = "Select an armor set",
+                FontSize = 19,
+                FontWeight = FontWeights.Bold,
+                Foreground = Theme.TextPrimary,
+                Margin = new Thickness(0, 4, 0, 2)
+            };
+            _selectedSetMeta = new TextBlock
+            {
+                Text = "Choose a set on the left to inspect and spawn all pieces at once.",
+                FontSize = 11.5,
+                Foreground = Theme.TextSecondary
+            };
+            headerStack.Children.Add(_selectedSetTitle);
+            headerStack.Children.Add(_selectedSetMeta);
+            Grid.SetRow(headerStack, 0);
+            rGrid.Children.Add(headerStack);
+
+            var piecesScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Theme.BgInput,
+                BorderBrush = Theme.BorderBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(8),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            _armorPiecesList = new ItemsControl();
+            piecesScroll.Content = _armorPiecesList;
+            Grid.SetRow(piecesScroll, 1);
+            rGrid.Children.Add(piecesScroll);
+
+            var footerStack = new StackPanel();
+            footerStack.Children.Add(MakeSectionLabel("DESTINATION"));
+            var destGrid = new Grid { Margin = new Thickness(0, 4, 0, 12) };
+            destGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            destGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            destGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            _btnArmorDestInv = new Button { Content = "Inventory (0x0C)", Style = (Style)Resources["SecondaryButton"], Padding = new Thickness(8, 8, 8, 8) };
+            _btnArmorDestInv.Click += (s, e) => { _sendToStash = false; UpdateDestinationButtons(); };
+            Grid.SetColumn(_btnArmorDestInv, 0);
+            destGrid.Children.Add(_btnArmorDestInv);
+
+            _btnArmorDestStash = new Button { Content = "Stash (0x03)", Style = (Style)Resources["SecondaryButton"], Padding = new Thickness(8, 8, 8, 8) };
+            _btnArmorDestStash.Click += (s, e) => { _sendToStash = true; UpdateDestinationButtons(); };
+            Grid.SetColumn(_btnArmorDestStash, 2);
+            destGrid.Children.Add(_btnArmorDestStash);
+            footerStack.Children.Add(destGrid);
+
+            _btnSpawnSet = new Button
+            {
+                Content = "SPAWN FULL SET",
+                Style = (Style)Resources["PrimaryButton"],
+                Height = 44,
+                FontSize = 14
+            };
+            _btnSpawnSet.Click += async (s, e) => await SpawnSelectedArmorSetAsync();
+            footerStack.Children.Add(_btnSpawnSet);
+
+            Grid.SetRow(footerStack, 2);
+            rGrid.Children.Add(footerStack);
+            rightCard.Child = rGrid;
+            Grid.SetColumn(rightCard, 2);
+            body.Children.Add(rightCard);
+
+            return body;
+        }
+
+        private void RenderSelectedArmorSet()
+        {
+            if (_selectedSet == null)
+            {
+                _selectedSetTitle.Text = "Select an armor set";
+                _selectedSetMeta.Text = "Choose a set on the left to inspect and spawn all pieces at once.";
+                _armorPiecesList.ItemsSource = null;
+                _btnSpawnSet.Content = "SPAWN FULL SET";
+                return;
+            }
+
+            _selectedSetTitle.Text = _selectedSet.DisplayName;
+            _selectedSetMeta.Text = _selectedSet.MetaLine;
+            _btnSpawnSet.Content = string.Format("SPAWN FULL SET ({0} pieces)", _selectedSet.Pieces.Count);
+
+            var uiItems = new List<UIElement>();
+            foreach (ArmorSetPiece p in _selectedSet.Pieces)
+            {
+                ArmorSetPiece piece = p;
+                var row = new Border
+                {
+                    Background = Theme.BgCard,
+                    BorderBrush = Theme.BorderBrush,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 6)
+                };
+                var cb = new CheckBox
+                {
+                    IsChecked = piece.Selected,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Foreground = Theme.TextPrimary
+                };
+                cb.Checked += (s, e) => piece.Selected = true;
+                cb.Unchecked += (s, e) => piece.Selected = false;
+
+                var content = new StackPanel { Margin = new Thickness(4, 0, 0, 0) };
+                content.Children.Add(new TextBlock { Text = piece.Part, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextPrimary });
+                content.Children.Add(new TextBlock { Text = piece.ItemId, FontSize = 10.5, FontFamily = new FontFamily("Consolas"), Foreground = Theme.TextMuted });
+                cb.Content = content;
+                row.Child = cb;
+                uiItems.Add(row);
+            }
+            _armorPiecesList.ItemsSource = uiItems;
+        }
+
+        private async Task SpawnSelectedArmorSetAsync()
+        {
+            if (_isBusy || _selectedSet == null) return;
+            if (!_engine.IsAttached)
+            {
+                SetLog("Not attached! Click 'Attach to Game' first.", true, false);
+                return;
+            }
+
+            var selected = _selectedSet.Pieces.Where(p => p.Selected).ToList();
+            if (selected.Count == 0)
+            {
+                SetLog("Select at least one armor piece to spawn.", true, false);
+                return;
+            }
+
+            _isBusy = true;
+            _btnSpawnSet.IsEnabled = false;
+            int ok = 0;
+
+            foreach (ArmorSetPiece piece in selected)
+            {
+                SpawnOutcome outcome = await _engine.SpawnAsync(piece.ItemId, 1, _sendToStash);
+                ApplySpawnOutcome(outcome);
+                if (outcome.Status == SpawnResultStatus.Success)
+                {
+                    ok++;
+                }
+                else if (outcome.Status == SpawnResultStatus.PlayerNotLoaded ||
+                         outcome.Status == SpawnResultStatus.NotAttached ||
+                         outcome.Status == SpawnResultStatus.Timeout)
+                {
+                    break;
+                }
+                await Task.Delay(75);
+            }
+
+            SetLog(string.Format("Armor set '{0}': {1}/{2} pieces spawned → {3}",
+                _selectedSet.DisplayName, ok, selected.Count, _sendToStash ? "Stash" : "Inventory"),
+                ok != selected.Count, ok == 0);
+
+            _btnSpawnSet.IsEnabled = true;
+            _isBusy = false;
         }
 
         private DataTemplate BuildCategoryTemplate()
         {
-            var factory = new FrameworkElementFactory(typeof(DockPanel));
-            var nameTb = new FrameworkElementFactory(typeof(TextBlock));
-            nameTb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("DisplayName"));
-            nameTb.SetValue(TextBlock.FontSizeProperty, 12.0);
-            nameTb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            var dock = new FrameworkElementFactory(typeof(DockPanel));
+
+            var iconTb = new FrameworkElementFactory(typeof(TextBlock));
+            iconTb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Glyph"));
+            iconTb.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("AccentBrush"));
+            iconTb.SetValue(TextBlock.FontSizeProperty, 12.5);
+            iconTb.SetValue(TextBlock.WidthProperty, 20.0);
+            iconTb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            iconTb.SetValue(DockPanel.DockProperty, Dock.Left);
 
             var countTb = new FrameworkElementFactory(typeof(TextBlock));
             countTb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Count") { StringFormat = "{0:N0}" });
@@ -676,45 +1059,221 @@ namespace DL2ItemSpawner
             countTb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
             countTb.SetValue(DockPanel.DockProperty, Dock.Right);
 
-            factory.AppendChild(countTb);
-            factory.AppendChild(nameTb);
-            return new DataTemplate { VisualTree = factory };
+            var nameTb = new FrameworkElementFactory(typeof(TextBlock));
+            nameTb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
+            nameTb.SetValue(TextBlock.FontSizeProperty, 12.0);
+            nameTb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            dock.AppendChild(iconTb);
+            dock.AppendChild(countTb);
+            dock.AppendChild(nameTb);
+            return new DataTemplate { VisualTree = dock };
         }
 
-        private DataTemplate BuildItemTemplate()
+        private DataTemplate BuildItemCardTemplate()
+        {
+            var grid = new FrameworkElementFactory(typeof(Grid));
+            grid.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 1));
+
+            var colIcon = new FrameworkElementFactory(typeof(ColumnDefinition));
+            colIcon.SetValue(ColumnDefinition.WidthProperty, new GridLength(36));
+            var colText = new FrameworkElementFactory(typeof(ColumnDefinition));
+            colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+            var colBadge = new FrameworkElementFactory(typeof(ColumnDefinition));
+            colBadge.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            grid.AppendChild(colIcon);
+            grid.AppendChild(colText);
+            grid.AppendChild(colBadge);
+
+            // Category Icon Box
+            var iconBorder = new FrameworkElementFactory(typeof(Border));
+            iconBorder.SetValue(Border.WidthProperty, 30.0);
+            iconBorder.SetValue(Border.HeightProperty, 30.0);
+            iconBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            iconBorder.SetValue(Border.BackgroundProperty, Theme.BgCard);
+            iconBorder.SetValue(Border.BorderBrushProperty, Theme.BorderBrush);
+            iconBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            iconBorder.SetValue(Grid.ColumnProperty, 0);
+
+            var glyph = new FrameworkElementFactory(typeof(TextBlock));
+            glyph.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("CategoryShortGlyph"));
+            glyph.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("CategoryAccentBrush"));
+            glyph.SetValue(TextBlock.FontSizeProperty, 13.5);
+            glyph.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            glyph.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            iconBorder.AppendChild(glyph);
+            grid.AppendChild(iconBorder);
+
+            // Friendly Name + Internal ID
+            var textStack = new FrameworkElementFactory(typeof(StackPanel));
+            textStack.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 8, 0));
+            textStack.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            textStack.SetValue(Grid.ColumnProperty, 1);
+
+            var titleRow = new FrameworkElementFactory(typeof(StackPanel));
+            titleRow.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+
+            var star = new FrameworkElementFactory(typeof(TextBlock));
+            star.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("IsFavorite") { Converter = new BoolToStarConverter() });
+            star.SetValue(TextBlock.ForegroundProperty, Theme.Accent);
+            star.SetValue(TextBlock.FontSizeProperty, 12.0);
+            star.SetValue(TextBlock.MarginProperty, new Thickness(0, 0, 4, 0));
+            titleRow.AppendChild(star);
+
+            var title = new FrameworkElementFactory(typeof(TextBlock));
+            title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("DisplayName"));
+            title.SetValue(TextBlock.FontSizeProperty, 12.5);
+            title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            titleRow.AppendChild(title);
+            textStack.AppendChild(titleRow);
+
+            var idLine = new FrameworkElementFactory(typeof(TextBlock));
+            idLine.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
+            idLine.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
+            idLine.SetValue(TextBlock.FontSizeProperty, 10.2);
+            idLine.SetValue(TextBlock.ForegroundProperty, Theme.TextMuted);
+            idLine.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            textStack.AppendChild(idLine);
+            grid.AppendChild(textStack);
+
+            // Right: Rarity badge + MetaLine
+            var rightStack = new FrameworkElementFactory(typeof(StackPanel));
+            rightStack.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            rightStack.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right);
+            rightStack.SetValue(Grid.ColumnProperty, 2);
+
+            var badge = new FrameworkElementFactory(typeof(Border));
+            badge.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("RarityBgBrush"));
+            badge.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("RarityBrush"));
+            badge.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("RarityVisibility"));
+            badge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            badge.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            badge.SetValue(Border.PaddingProperty, new Thickness(6, 1, 6, 1));
+            badge.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right);
+
+            var badgeTxt = new FrameworkElementFactory(typeof(TextBlock));
+            badgeTxt.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("RarityLabel"));
+            badgeTxt.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("RarityBrush"));
+            badgeTxt.SetValue(TextBlock.FontSizeProperty, 9.0);
+            badgeTxt.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            badge.AppendChild(badgeTxt);
+            rightStack.AppendChild(badge);
+
+            var meta = new FrameworkElementFactory(typeof(TextBlock));
+            meta.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("MetaLine"));
+            meta.SetValue(TextBlock.FontSizeProperty, 10.0);
+            meta.SetValue(TextBlock.ForegroundProperty, Theme.TextSecondary);
+            meta.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Right);
+            meta.SetValue(TextBlock.MarginProperty, new Thickness(0, 2, 0, 0));
+            rightStack.AppendChild(meta);
+            grid.AppendChild(rightStack);
+
+            return new DataTemplate { VisualTree = grid };
+        }
+
+        private DataTemplate BuildArmorSetCardTemplate()
         {
             var dock = new FrameworkElementFactory(typeof(DockPanel));
 
-            var catTb = new FrameworkElementFactory(typeof(TextBlock));
-            catTb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Category"));
-            catTb.SetValue(TextBlock.FontSizeProperty, 10.5);
-            catTb.SetValue(TextBlock.ForegroundProperty, Theme.TextMuted);
-            catTb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
-            catTb.SetValue(TextBlock.MarginProperty, new Thickness(8, 0, 2, 0));
-            catTb.SetValue(DockPanel.DockProperty, Dock.Right);
+            var iconBorder = new FrameworkElementFactory(typeof(Border));
+            iconBorder.SetValue(Border.WidthProperty, 34.0);
+            iconBorder.SetValue(Border.HeightProperty, 34.0);
+            iconBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            iconBorder.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("RarityBgBrush"));
+            iconBorder.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("RarityBrush"));
+            iconBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            iconBorder.SetValue(Border.MarginProperty, new Thickness(0, 0, 10, 0));
+            iconBorder.SetValue(DockPanel.DockProperty, Dock.Left);
 
-            var starTb = new FrameworkElementFactory(typeof(TextBlock));
-            starTb.SetValue(TextBlock.FontSizeProperty, 12.0);
-            starTb.SetValue(TextBlock.ForegroundProperty, Theme.Accent);
-            starTb.SetValue(TextBlock.WidthProperty, 18.0);
-            starTb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
-            starTb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("IsFavorite")
-            {
-                Converter = new BoolToStarConverter()
-            });
-            starTb.SetValue(DockPanel.DockProperty, Dock.Left);
+            var g = new FrameworkElementFactory(typeof(TextBlock));
+            g.SetValue(TextBlock.TextProperty, "⛨");
+            g.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("RarityBrush"));
+            g.SetValue(TextBlock.FontSizeProperty, 15.0);
+            g.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            g.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            iconBorder.AppendChild(g);
+            dock.AppendChild(iconBorder);
 
-            var nameTb = new FrameworkElementFactory(typeof(TextBlock));
-            nameTb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
-            nameTb.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
-            nameTb.SetValue(TextBlock.FontSizeProperty, 12.0);
-            nameTb.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
-            nameTb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            var badge = new FrameworkElementFactory(typeof(Border));
+            badge.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("RarityBgBrush"));
+            badge.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("RarityBrush"));
+            badge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            badge.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            badge.SetValue(Border.PaddingProperty, new Thickness(7, 2, 7, 2));
+            badge.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            badge.SetValue(DockPanel.DockProperty, Dock.Right);
 
-            dock.AppendChild(catTb);
-            dock.AppendChild(starTb);
-            dock.AppendChild(nameTb);
+            var bTxt = new FrameworkElementFactory(typeof(TextBlock));
+            bTxt.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("RarityLabel"));
+            bTxt.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("RarityBrush"));
+            bTxt.SetValue(TextBlock.FontSizeProperty, 9.5);
+            bTxt.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            badge.AppendChild(bTxt);
+            dock.AppendChild(badge);
+
+            var st = new FrameworkElementFactory(typeof(StackPanel));
+            st.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            var title = new FrameworkElementFactory(typeof(TextBlock));
+            title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("DisplayName"));
+            title.SetValue(TextBlock.FontSizeProperty, 13.0);
+            title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            var meta = new FrameworkElementFactory(typeof(TextBlock));
+            meta.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("MetaLine"));
+            meta.SetValue(TextBlock.FontSizeProperty, 10.5);
+            meta.SetValue(TextBlock.ForegroundProperty, Theme.TextSecondary);
+            st.AppendChild(title);
+            st.AppendChild(meta);
+            dock.AppendChild(st);
+
             return new DataTemplate { VisualTree = dock };
+        }
+
+        private void UpdateTabStyles()
+        {
+            _itemsView.Visibility = _showingArmorTab ? Visibility.Collapsed : Visibility.Visible;
+            _armorView.Visibility = _showingArmorTab ? Visibility.Visible : Visibility.Collapsed;
+
+            _tabItemsBtn.Background = !_showingArmorTab ? Theme.AccentSoft : Brushes.Transparent;
+            _tabItemsBtn.Foreground = !_showingArmorTab ? Theme.Accent : Theme.TextSecondary;
+            _tabArmorBtn.Background = _showingArmorTab ? Theme.AccentSoft : Brushes.Transparent;
+            _tabArmorBtn.Foreground = _showingArmorTab ? Theme.Accent : Theme.TextSecondary;
+        }
+
+        private void UpdateRarityChipStyles()
+        {
+            foreach (var kv in _rarityChips)
+            {
+                bool active = (_activeRarity == null && kv.Key == "All") ||
+                              (_activeRarity.HasValue && _activeRarity.Value.ToString() == kv.Key);
+                ItemRarity r;
+                bool isRarity = Enum.TryParse(kv.Key, out r);
+                if (active)
+                {
+                    kv.Value.Background = isRarity ? Theme.GetRarityBgBrush(r) : Theme.AccentSoft;
+                    kv.Value.BorderBrush = isRarity ? Theme.GetRarityBrush(r) : Theme.Accent;
+                    kv.Value.Foreground = isRarity ? Theme.GetRarityBrush(r) : Theme.Accent;
+                }
+                else
+                {
+                    kv.Value.Background = Theme.BgCard;
+                    kv.Value.BorderBrush = Theme.BorderBrush;
+                    kv.Value.Foreground = isRarity ? Theme.GetRarityBrush(r) : Theme.TextSecondary;
+                }
+            }
+        }
+
+        private void UpdateArmorRarityChipStyles()
+        {
+            foreach (var kv in _armorRarityChips)
+            {
+                bool active = (_armorRarity == null && kv.Key == "All") ||
+                              (_armorRarity == ItemRarity.None && kv.Key == "Base") ||
+                              (_armorRarity.HasValue && kv.Key.StartsWith(_armorRarity.Value.ToString()));
+                kv.Value.Background = active ? Theme.AccentSoft : Theme.BgCard;
+                kv.Value.BorderBrush = active ? Theme.Accent : Theme.BorderBrush;
+                kv.Value.Foreground = active ? Theme.Accent : Theme.TextSecondary;
+            }
         }
 
         private void RefreshCategories()
@@ -739,20 +1298,36 @@ namespace DL2ItemSpawner
 
         private void RefreshItemList()
         {
-            List<ItemEntry> filtered = _db.Filter(_activeCategory, _searchBox.Text);
+            List<ItemEntry> filtered = _db.Filter(_activeCategory, _activeRarity, _searchBox.Text, _sortMode);
             _itemList.ItemsSource = filtered;
-            _resultsCountText.Text = string.Format("{0:N0} items shown  •  Category: {1}", filtered.Count, _activeCategory);
+            _resultsCountText.Text = string.Format("{0:N0} items shown  •  {1}{2}",
+                filtered.Count,
+                _activeCategory,
+                _activeRarity.HasValue ? "  •  " + _activeRarity.Value : "");
+        }
+
+        private void RefreshArmorSets()
+        {
+            List<ArmorSetGroup> sets = _db.FilterArmorSets(_armorSearchBox.Text, _armorRarity);
+            _armorSetList.ItemsSource = sets;
+            _armorCountText.Text = string.Format("{0} armor sets shown", sets.Count);
         }
 
         private void UpdateDestinationButtons()
         {
-            _btnDestInv.Background = !_sendToStash ? Theme.AccentSoft : Theme.BgCard;
-            _btnDestInv.BorderBrush = !_sendToStash ? Theme.Accent : Theme.BorderBrush;
-            _btnDestInv.Foreground = !_sendToStash ? Theme.Accent : Theme.TextPrimary;
+            StyleDestPair(_btnDestInv, _btnDestStash);
+            StyleDestPair(_btnArmorDestInv, _btnArmorDestStash);
+        }
 
-            _btnDestStash.Background = _sendToStash ? Theme.AccentSoft : Theme.BgCard;
-            _btnDestStash.BorderBrush = _sendToStash ? Theme.Accent : Theme.BorderBrush;
-            _btnDestStash.Foreground = _sendToStash ? Theme.Accent : Theme.TextPrimary;
+        private void StyleDestPair(Button inv, Button stash)
+        {
+            inv.Background = !_sendToStash ? Theme.AccentSoft : Theme.BgCard;
+            inv.BorderBrush = !_sendToStash ? Theme.Accent : Theme.BorderBrush;
+            inv.Foreground = !_sendToStash ? Theme.Accent : Theme.TextPrimary;
+
+            stash.Background = _sendToStash ? Theme.AccentSoft : Theme.BgCard;
+            stash.BorderBrush = _sendToStash ? Theme.Accent : Theme.BorderBrush;
+            stash.Foreground = _sendToStash ? Theme.Accent : Theme.TextPrimary;
         }
 
         private void UpdateFavButton(ItemEntry entry)
@@ -774,22 +1349,17 @@ namespace DL2ItemSpawner
                 SetLog("Select an item from the list to toggle favorite.", true, false);
                 return;
             }
-
             bool isFav = _db.ToggleFavorite(entry);
             UpdateFavButton(entry);
             RefreshCategories();
             RefreshItemList();
-            SetLog((isFav ? "Added to favorites: " : "Removed from favorites: ") + entry.Name, false, false);
+            SetLog((isFav ? "Added to favorites: " : "Removed from favorites: ") + entry.DisplayName, false, false);
         }
 
         private void AddCurrentToQueue()
         {
             string name = _selectedIdBox.Text.Trim();
-            if (name.Length == 0)
-            {
-                SetLog("Select or type an item ID first.", true, false);
-                return;
-            }
+            if (name.Length == 0) { SetLog("Select or type an item ID first.", true, false); return; }
             int qty = ParseQuantity();
             _queue.Add(new QueueItem { ItemName = name, Quantity = qty, SendToStash = _sendToStash });
             SetLog(string.Format("Queued {0}x {1} → {2}", qty, name, _sendToStash ? "Stash" : "Inventory"), false, false);
@@ -798,10 +1368,8 @@ namespace DL2ItemSpawner
         private int ParseQuantity()
         {
             int q;
-            if (!int.TryParse(_qtyBox.Text.Trim(), out q) || q < 1)
-                q = 1;
-            if (q > 999999)
-                q = 999999;
+            if (!int.TryParse(_qtyBox.Text.Trim(), out q) || q < 1) q = 1;
+            if (q > 999999) q = 999999;
             _qtyBox.Text = q.ToString();
             return q;
         }
@@ -860,36 +1428,22 @@ namespace DL2ItemSpawner
             _btnAttach.IsEnabled = true;
             _isBusy = false;
 
-            if (ok)
-                UpdateAttachUi(true, _engine.StatusDetail);
-            else
-                UpdateAttachUi(false, err, true);
+            if (ok) UpdateAttachUi(true, _engine.StatusDetail);
+            else UpdateAttachUi(false, err, true);
         }
 
         private async Task SpawnCurrentAsync()
         {
             if (_isBusy) return;
-
-            if (!_engine.IsAttached)
-            {
-                SetLog("Not attached! Click 'Attach to Game' first.", true, false);
-                return;
-            }
-
+            if (!_engine.IsAttached) { SetLog("Not attached! Click 'Attach to Game' first.", true, false); return; }
             string name = _selectedIdBox.Text.Trim();
-            if (name.Length == 0)
-            {
-                SetLog("Enter or select an item ID to spawn.", true, false);
-                return;
-            }
+            if (name.Length == 0) { SetLog("Enter or select an item ID to spawn.", true, false); return; }
 
             int qty = ParseQuantity();
             _isBusy = true;
             _btnSpawn.IsEnabled = false;
-
             SpawnOutcome outcome = await _engine.SpawnAsync(name, qty, _sendToStash);
             ApplySpawnOutcome(outcome);
-
             _btnSpawn.IsEnabled = true;
             _isBusy = false;
         }
@@ -897,12 +1451,7 @@ namespace DL2ItemSpawner
         private async Task SpawnQueueAsync()
         {
             if (_isBusy || _queue.Count == 0) return;
-
-            if (!_engine.IsAttached)
-            {
-                SetLog("Not attached! Click 'Attach to Game' first.", true, false);
-                return;
-            }
+            if (!_engine.IsAttached) { SetLog("Not attached! Click 'Attach to Game' first.", true, false); return; }
 
             _isBusy = true;
             _btnSpawn.IsEnabled = false;
@@ -910,9 +1459,7 @@ namespace DL2ItemSpawner
 
             int okCount = 0;
             int total = _queue.Count;
-            var snapshot = new List<QueueItem>(_queue);
-
-            foreach (QueueItem item in snapshot)
+            foreach (QueueItem item in new List<QueueItem>(_queue))
             {
                 SpawnOutcome outcome = await _engine.SpawnAsync(item.ItemName, item.Quantity, item.SendToStash);
                 ApplySpawnOutcome(outcome);
@@ -943,7 +1490,6 @@ namespace DL2ItemSpawner
                          outcome.Status == SpawnResultStatus.Timeout;
             bool isWarn = outcome.Status == SpawnResultStatus.ItemNotFound ||
                           outcome.Status == SpawnResultStatus.PlayerNotLoaded;
-
             SetLog(outcome.Message, isWarn, isErr);
 
             if (outcome.Status == SpawnResultStatus.Success && outcome.Info.Valid)
@@ -961,12 +1507,7 @@ namespace DL2ItemSpawner
         private void SetLog(string text, bool isWarning, bool isError)
         {
             _logStatusText.Text = text;
-            if (isError)
-                _logStatusText.Foreground = Theme.StatusRed;
-            else if (isWarning)
-                _logStatusText.Foreground = Theme.StatusAmber;
-            else
-                _logStatusText.Foreground = Theme.StatusGreen;
+            _logStatusText.Foreground = isError ? Theme.StatusRed : (isWarning ? Theme.StatusAmber : Theme.StatusGreen);
         }
 
         private void OnWatchdogTick(object sender, EventArgs e)
@@ -978,23 +1519,59 @@ namespace DL2ItemSpawner
             }
         }
 
+        private static Border MakeCard(Thickness padding)
+        {
+            return new Border
+            {
+                Background = Theme.BgPanel,
+                BorderBrush = Theme.BorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = padding
+            };
+        }
+
+        private static TextBlock MakeSectionLabel(string text)
+        {
+            return new TextBlock
+            {
+                Text = text,
+                FontSize = 10.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = Theme.TextSecondary
+            };
+        }
+
+        private static TextBlock AddStatTile(Grid parent, int col, string label, string value)
+        {
+            var box = new Border
+            {
+                Background = Theme.BgInput,
+                BorderBrush = Theme.BorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(col == 0 ? 0 : 4, 0, col == 2 ? 0 : 4, 0)
+            };
+            var st = new StackPanel();
+            st.Children.Add(new TextBlock { Text = label, FontSize = 9.5, Foreground = Theme.TextMuted, FontWeight = FontWeights.Bold });
+            var val = new TextBlock { Text = value, FontSize = 13.5, Foreground = Theme.TextPrimary, FontWeight = FontWeights.SemiBold, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 2, 0, 0) };
+            st.Children.Add(val);
+            box.Child = st;
+            Grid.SetColumn(box, col);
+            parent.Children.Add(box);
+            return val;
+        }
+
         private static void RestartAsAdmin()
         {
             try
             {
-                string exe = Assembly.GetExecutingAssembly().Location;
-                var psi = new ProcessStartInfo(exe)
-                {
-                    UseShellExecute = true,
-                    Verb = "runas"
-                };
+                var psi = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location) { UseShellExecute = true, Verb = "runas" };
                 Process.Start(psi);
                 Application.Current.Shutdown();
             }
-            catch
-            {
-                // User cancelled UAC
-            }
+            catch { }
         }
     }
 
@@ -1004,7 +1581,6 @@ namespace DL2ItemSpawner
         {
             return (value is bool && (bool)value) ? "★" : "";
         }
-
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {
             throw new NotSupportedException();

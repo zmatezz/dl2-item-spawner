@@ -18,6 +18,7 @@ $argsList = @(
     "/win32icon:$(Join-Path $root 'resources\app.ico')",
     "/win32manifest:$(Join-Path $root 'resources\app.manifest')",
     "/resource:$(Join-Path $root 'resources\items.txt.gz'),DL2ItemSpawner.items.txt.gz",
+    "/resource:$(Join-Path $root 'resources\app.ico'),DL2ItemSpawner.app.ico",
     "/reference:$wpf\PresentationCore.dll",
     "/reference:$wpf\PresentationFramework.dll",
     "/reference:$wpf\WindowsBase.dll",
