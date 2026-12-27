@@ -549,11 +549,11 @@ namespace DL2ItemSpawner
                 result.Sort((a, b) => { int c = ((int)b.Rarity).CompareTo((int)a.Rarity); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
             else if (sortMode == "Tier")
                 result.Sort((a, b) => { int c = b.Tier.CompareTo(a.Tier); if (c != 0) return c; c = ((int)b.Rarity).CompareTo((int)a.Rarity); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
-            else if (sortMode == "Damage")
-                result.Sort((a, b) => { int c = b.Damage.CompareTo(a.Damage); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
+            else if (sortMode == "Durability")
+                result.Sort((a, b) => { int c = b.Condition.CompareTo(a.Condition); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
             else if (sortMode == "Price")
                 result.Sort((a, b) => { int c = b.Price.CompareTo(a.Price); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
-            else if (sortMode == "MaxStack")
+            else if (sortMode == "Stack")
                 result.Sort((a, b) => { int c = b.MaxStackCount.CompareTo(a.MaxStackCount); return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase); });
 
             return result;

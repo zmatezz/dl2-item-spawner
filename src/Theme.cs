@@ -310,14 +310,14 @@ namespace DL2ItemSpawner
     </Setter>
   </Style>
 
-  <!-- FULLY CUSTOM DARK COMBOBOX (Fixes broken Windows light dropdown!) -->
+  <!-- Dark ComboBox (works cleanly with string/object ItemsSource) -->
   <ControlTemplate x:Key=""DarkComboToggle"" TargetType=""ToggleButton"">
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition/>
-        <ColumnDefinition Width=""26""/>
+        <ColumnDefinition Width=""24""/>
       </Grid.ColumnDefinitions>
-      <Border x:Name=""Border"" Grid.ColumnSpan=""2"" CornerRadius=""4"" Background=""#1E1F22"" BorderBrush=""#1E1F22"" BorderThickness=""1""/>
+      <Border x:Name=""Border"" Grid.ColumnSpan=""2"" CornerRadius=""4"" Background=""#1E1F22"" BorderBrush=""#3F4147"" BorderThickness=""1""/>
       <Path x:Name=""Arrow"" Grid.Column=""1"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" Data=""M 0 0 L 4 4 L 8 0 Z"" Fill=""#B5BAC1""/>
     </Grid>
     <ControlTemplate.Triggers>
@@ -332,21 +332,21 @@ namespace DL2ItemSpawner
   </ControlTemplate>
 
   <Style TargetType=""ComboBoxItem"">
-    <Setter Property=""Foreground"" Value=""#B5BAC1""/>
+    <Setter Property=""Foreground"" Value=""#DBDEE1""/>
     <Setter Property=""Background"" Value=""Transparent""/>
-    <Setter Property=""Padding"" Value=""10,7""/>
+    <Setter Property=""Padding"" Value=""10,6""/>
     <Setter Property=""FontSize"" Value=""12.5""/>
     <Setter Property=""Cursor"" Value=""Hand""/>
     <Setter Property=""Template"">
       <Setter.Value>
         <ControlTemplate TargetType=""ComboBoxItem"">
           <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" Padding=""{TemplateBinding Padding}"" CornerRadius=""3"" Margin=""3,1"">
-            <ContentPresenter/>
+            <ContentPresenter TextBlock.Foreground=""{TemplateBinding Foreground}""/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property=""IsHighlighted"" Value=""True"">
               <Setter TargetName=""bd"" Property=""Background"" Value=""#35373C""/>
-              <Setter Property=""Foreground"" Value=""#F2F3F5""/>
+              <Setter Property=""Foreground"" Value=""#FFFFFF""/>
             </Trigger>
             <Trigger Property=""IsSelected"" Value=""True"">
               <Setter TargetName=""bd"" Property=""Background"" Value=""#404249""/>
@@ -363,6 +363,7 @@ namespace DL2ItemSpawner
     <Setter Property=""Background"" Value=""#1E1F22""/>
     <Setter Property=""FontSize"" Value=""12.5""/>
     <Setter Property=""Height"" Value=""34""/>
+    <Setter Property=""Cursor"" Value=""Hand""/>
     <Setter Property=""SnapsToDevicePixels"" Value=""True""/>
     <Setter Property=""Template"">
       <Setter.Value>
@@ -373,19 +374,21 @@ namespace DL2ItemSpawner
                           Focusable=""False""
                           IsChecked=""{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}""
                           ClickMode=""Press""/>
-            <ContentPresenter x:Name=""ContentSite""
-                              IsHitTestVisible=""False""
-                              Content=""{TemplateBinding SelectionBoxItem}""
-                              ContentTemplate=""{TemplateBinding SelectionBoxItemTemplate}""
-                              Margin=""10,0,28,0""
-                              VerticalAlignment=""Center""
-                              HorizontalAlignment=""Left""/>
+            <TextBlock Text=""{TemplateBinding SelectionBoxItem}""
+                       Foreground=""#F2F3F5""
+                       FontSize=""12.5""
+                       IsHitTestVisible=""False""
+                       Margin=""10,0,26,0""
+                       VerticalAlignment=""Center""
+                       HorizontalAlignment=""Left""
+                       TextTrimming=""CharacterEllipsis""/>
             <Popup x:Name=""Popup""
                    Placement=""Bottom""
                    IsOpen=""{TemplateBinding IsDropDownOpen}""
+                   StaysOpen=""False""
                    AllowsTransparency=""True""
                    Focusable=""False""
-                   PopupAnimation=""Fade"">
+                   PopupAnimation=""Slide"">
               <Border Margin=""0,3,0,0""
                       MinWidth=""{TemplateBinding ActualWidth}""
                       MaxHeight=""260""
@@ -395,7 +398,7 @@ namespace DL2ItemSpawner
                       BorderThickness=""1""
                       Padding=""0,3"">
                 <ScrollViewer VerticalScrollBarVisibility=""Auto"">
-                  <ItemsPresenter/>
+                  <ItemsPresenter KeyboardNavigation.DirectionalNavigation=""Contained""/>
                 </ScrollViewer>
               </Border>
             </Popup>

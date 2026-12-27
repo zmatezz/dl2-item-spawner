@@ -126,7 +126,7 @@ namespace DL2ItemSpawner
             _db = new ItemDatabase();
             _engine = new SpawnerEngine();
 
-            Title = "DL2 Item Spawner — v1.2.0";
+            Title = "DL2 Item Spawner";
             Width = 1220;
             Height = 760;
             MinWidth = 1000;
@@ -221,7 +221,7 @@ namespace DL2ItemSpawner
 
             stack.Children.Add(new TextBlock
             {
-                Text = "Scanning local Dying Light 2 installation for real item stats",
+                Text = "Looking for Dying Light 2 game files",
                 FontSize = 12,
                 Foreground = Theme.TextMuted,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -255,7 +255,7 @@ namespace DL2ItemSpawner
                 Margin = new Thickness(0, 0, 0, 14),
                 Child = new TextBlock
                 {
-                    Text = "Dying Light 2 data0.pak was not found automatically. Browse for it to unlock rich item cards and stats, or continue in technical ID list mode.",
+                    Text = "data0.pak was not found. Pick it manually for item stats, or open the plain ID list.",
                     FontSize = 11.5,
                     Foreground = Theme.StatusAmber,
                     TextWrapping = TextWrapping.Wrap
@@ -274,7 +274,7 @@ namespace DL2ItemSpawner
 
             var btnBasic = new Button
             {
-                Content = "Continue in Technical List Mode",
+                Content = "Open ID List Only",
                 Style = (Style)Resources["SecondaryButton"],
                 Padding = new Thickness(12, 9, 12, 9)
             };
@@ -359,17 +359,17 @@ namespace DL2ItemSpawner
 
             if (pakLoaded)
             {
-                _pakBadgeText.Text = string.Format("data0.pak • {0:N0} enriched", _db.PakMatchedCount);
-                _pakBadgeText.Foreground = Theme.StatusGreen;
+                _pakBadgeText.Text = string.Format("data0.pak ({0:N0} items)", _db.PakMatchedCount);
+                _pakBadgeText.Foreground = Theme.TextMuted;
                 _btnViewCards.IsEnabled = true;
-                _btnViewCards.ToolTip = "Rich item cards with stats";
+                _btnViewCards.ToolTip = "Card view";
             }
             else
             {
-                _pakBadgeText.Text = "Technical ID mode (no data0.pak)";
+                _pakBadgeText.Text = "List only";
                 _pakBadgeText.Foreground = Theme.StatusAmber;
                 _btnViewCards.IsEnabled = false;
-                _btnViewCards.ToolTip = "Locate data0.pak to unlock card view";
+                _btnViewCards.ToolTip = "Requires data0.pak";
             }
 
             RefreshCategories();
@@ -380,7 +380,7 @@ namespace DL2ItemSpawner
             UpdateArmorRarityChipStyles();
             UpdateDestinationButtons();
             UpdateTabStyles();
-            UpdateAttachUi(false, "Disconnected — Launch Dying Light 2 and click Attach");
+            UpdateAttachUi(false, "Ready. Open Dying Light 2 and click Attach.");
 
             if (Process.GetProcessesByName(SpawnerEngine.ProcessName).Length > 0)
             {
@@ -452,7 +452,7 @@ namespace DL2ItemSpawner
                 if (_engine.IsAttached)
                 {
                     _engine.Detach();
-                    UpdateAttachUi(false, "Detached — original bytes restored");
+                    UpdateAttachUi(false, "Detached");
                 }
                 else await TryAttachAsync();
             };
@@ -581,17 +581,12 @@ namespace DL2ItemSpawner
             topBar.Children.Add(searchWrap);
 
             _sortCombo = new ComboBox();
-            _sortCombo.Items.Add(new ComboBoxItem { Content = "Default", Tag = "Default", IsSelected = true });
-            _sortCombo.Items.Add(new ComboBoxItem { Content = "Damage ↓", Tag = "Damage" });
-            _sortCombo.Items.Add(new ComboBoxItem { Content = "Price ↓", Tag = "Price" });
-            _sortCombo.Items.Add(new ComboBoxItem { Content = "Max Stack ↓", Tag = "MaxStack" });
-            _sortCombo.Items.Add(new ComboBoxItem { Content = "Tier ↓", Tag = "Tier" });
-            _sortCombo.Items.Add(new ComboBoxItem { Content = "Rarity ↓", Tag = "Rarity" });
-            _sortCombo.Items.Add(new ComboBoxItem { Content = "Name A–Z", Tag = "Name" });
+            _sortCombo.ItemsSource = new[] { "Default", "Durability", "Price", "Stack", "Tier", "Rarity", "Name" };
+            _sortCombo.SelectedIndex = 0;
             _sortCombo.SelectionChanged += (s, e) =>
             {
-                var cbi = _sortCombo.SelectedItem as ComboBoxItem;
-                if (cbi != null) { _sortMode = (string)cbi.Tag; RefreshItemList(); }
+                string mode = _sortCombo.SelectedItem as string;
+                if (!string.IsNullOrEmpty(mode)) { _sortMode = mode; RefreshItemList(); }
             };
             Grid.SetColumn(_sortCombo, 2);
             topBar.Children.Add(_sortCombo);
@@ -690,10 +685,10 @@ namespace DL2ItemSpawner
             stGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             stGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             stGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _statDmg = AddMiniStat(stGrid, 0, "DMG", "—");
-            _statDur = AddMiniStat(stGrid, 1, "DUR", "—");
-            _statPrice = AddMiniStat(stGrid, 2, "PRICE", "—");
-            _statStack = AddMiniStat(stGrid, 3, "STACK", "—");
+            _statDur = AddMiniStat(stGrid, 0, "DUR", "-");
+            _statPrice = AddMiniStat(stGrid, 1, "PRICE", "-");
+            _statStack = AddMiniStat(stGrid, 2, "STACK", "-");
+            _statDmg = AddMiniStat(stGrid, 3, "RANK", "-");
             _selectedStatsCard.Child = stGrid;
             sp.Children.Add(_selectedStatsCard);
 
@@ -796,9 +791,9 @@ namespace DL2ItemSpawner
             lGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             lGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             lGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _lastAmountText = AddMiniStat(lGrid, 0, "LAST QTY", "—");
-            _lastDurabilityText = AddMiniStat(lGrid, 1, "LAST DUR", "—");
-            _lastPriceText = AddMiniStat(lGrid, 2, "LAST PRICE", "—");
+            _lastAmountText = AddMiniStat(lGrid, 0, "LAST QTY", "-");
+            _lastDurabilityText = AddMiniStat(lGrid, 1, "LAST DUR", "-");
+            _lastPriceText = AddMiniStat(lGrid, 2, "LAST PRICE", "-");
             lastBox.Child = lGrid;
             Grid.SetRow(lastBox, 2);
             ig.Children.Add(lastBox);
@@ -929,10 +924,10 @@ namespace DL2ItemSpawner
             if (entry.HasPakData)
             {
                 _selectedStatsCard.Visibility = Visibility.Visible;
-                _statDmg.Text = entry.Damage > 0 ? entry.Damage.ToString("0") : "—";
-                _statDur.Text = entry.Condition > 0 ? entry.Condition.ToString() : "—";
-                _statPrice.Text = entry.Price > 0 ? "$" + entry.Price.ToString("N0") : "—";
-                _statStack.Text = entry.MaxStackCount > 0 ? entry.MaxStackCount.ToString() : "—";
+                _statDur.Text = entry.Condition > 0 ? entry.Condition.ToString() : "-";
+                _statPrice.Text = entry.Price > 0 ? "$" + entry.Price.ToString("N0") : "-";
+                _statStack.Text = entry.MaxStackCount > 0 ? entry.MaxStackCount.ToString() : "-";
+                _statDmg.Text = entry.Rank > 0 ? entry.Rank.ToString() : (entry.Tier > 0 ? entry.Tier.ToString() : "-");
             }
             else
             {
@@ -1188,7 +1183,7 @@ namespace DL2ItemSpawner
         {
             List<ItemEntry> filtered = _db.Filter(_activeCategory, _activeRarity, _searchBox.Text, _sortMode);
             _itemList.ItemsSource = filtered;
-            _resultsCountText.Text = string.Format("{0:N0} items  ·  {1}{2}", filtered.Count, _activeCategory, _activeRarity.HasValue ? "  ·  " + _activeRarity.Value : "");
+            _resultsCountText.Text = string.Format("{0:N0} items", filtered.Count);
         }
 
         private void RefreshArmorSets()
@@ -1250,7 +1245,7 @@ namespace DL2ItemSpawner
                 _statusBadge.Background = Theme.StatusGreenBg;
                 _statusDot.Foreground = Theme.StatusGreen;
                 _statusText.Foreground = Theme.StatusGreen;
-                _statusText.Text = string.Format("Attached · PID {0}", _engine.ProcessId);
+                _statusText.Text = string.Format("PID {0}", _engine.ProcessId);
                 _btnAttach.Content = "Detach";
                 _btnAttach.Style = (Style)Resources["SecondaryButton"];
                 _btnAdmin.Visibility = Visibility.Collapsed;
@@ -1346,7 +1341,7 @@ namespace DL2ItemSpawner
             if (_engine.IsAttached && !_engine.IsProcessAlive())
             {
                 _engine.Detach();
-                UpdateAttachUi(false, "Dying Light 2 closed — detached automatically");
+                UpdateAttachUi(false, "Dying Light 2 closed");
             }
         }
 
