@@ -37,11 +37,14 @@ namespace DL2ItemSpawner
     {
         private readonly ItemDatabase _db;
         private readonly IconStore _iconStore;
+        private readonly AppSettings _settings;
         private readonly SpawnerEngine _engine;
         private readonly DispatcherTimer _searchTimer;
         private readonly DispatcherTimer _armorSearchTimer;
         private readonly DispatcherTimer _watchdogTimer;
         private readonly ObservableCollection<QueueItem> _queue = new ObservableCollection<QueueItem>();
+
+        private bool _needsLanguageModal;
 
         private string _activeCategory = ItemDatabase.CatAll;
         private ItemRarity? _activeRarity;
@@ -55,12 +58,31 @@ namespace DL2ItemSpawner
 
         private ImageSource _appIcon;
 
-        // Root overlays: Splash Loader vs Main App
+        // Root overlays: Splash Loader vs Main App vs Language Modal vs Product Tour
         private Grid _splashOverlay;
         private ProgressBar _splashProgress;
         private TextBlock _splashStatus;
         private StackPanel _splashMissingActions;
         private Grid _appShell;
+        private Grid _languageModal;
+        private TourOverlay _tourOverlay;
+
+        // Tour target containers
+        private FrameworkElement _tourCategoriesTarget;
+        private FrameworkElement _tourSearchTarget;
+        private FrameworkElement _tourInspectorTarget;
+
+        // Localized labels needing live updates
+        private Button _btnLang;
+        private Button _btnTourHelp;
+        private TextBlock _lblCategories;
+        private TextBlock _lblInternalId;
+        private TextBlock _lblQuantity;
+        private TextBlock _lblDestination;
+        private TextBlock _lblSpawnQueue;
+        private Button _btnQueueRemove;
+        private Button _btnQueueClear;
+        private TextBlock _lblSelectedSetHeader;
 
         // Shared Header UI
         private Border _statusBadge;
@@ -134,6 +156,25 @@ namespace DL2ItemSpawner
 
         public MainWindow()
         {
+            _settings = new AppSettings();
+            if (!string.IsNullOrEmpty(_settings.Language))
+            {
+                Localization.SetLanguage(_settings.Language);
+            }
+            else
+            {
+                string detected = Localization.DetectSystemLanguage();
+                if (detected != null)
+                {
+                    Localization.SetLanguage(detected);
+                }
+                else
+                {
+                    Localization.SetLanguage("en-US");
+                    _needsLanguageModal = true;
+                }
+            }
+
             _db = new ItemDatabase();
             _iconStore = new IconStore();
             _engine = new SpawnerEngine();
@@ -188,10 +229,158 @@ namespace DL2ItemSpawner
             _appShell = BuildAppShell();
             _appShell.Visibility = Visibility.Collapsed;
             _splashOverlay = BuildSplashOverlay();
+            _languageModal = BuildLanguageModal();
+            _tourOverlay = new TourOverlay(Resources);
 
             container.Children.Add(_appShell);
             container.Children.Add(_splashOverlay);
+            container.Children.Add(_languageModal);
+            container.Children.Add(_tourOverlay);
             Content = container;
+        }
+
+        private Grid BuildLanguageModal()
+        {
+            var overlay = new Grid
+            {
+                Background = new SolidColorBrush(Color.FromArgb(190, 10, 11, 14)),
+                Visibility = Visibility.Collapsed
+            };
+            var card = new Border
+            {
+                Width = 360,
+                Background = Theme.BgSidebar,
+                BorderBrush = Theme.Divider,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(24, 22, 24, 20),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = Localization.T("lang_modal_title"),
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = Theme.TextPrimary,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = Localization.T("lang_modal_sub"),
+                FontSize = 12,
+                Foreground = Theme.TextMuted,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 16)
+            });
+
+            var options = new[]
+            {
+                new Tuple<string, string>("en-US", "English (US)"),
+                new Tuple<string, string>("pt-BR", "Português (Brasil)"),
+                new Tuple<string, string>("es-ES", "Español")
+            };
+            foreach (var opt in options)
+            {
+                string code = opt.Item1;
+                var b = new Button
+                {
+                    Content = opt.Item2,
+                    Style = (Style)Resources["SecondaryButton"],
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(14, 10, 14, 10),
+                    Margin = new Thickness(0, 0, 0, 8),
+                    FontSize = 13
+                };
+                b.Click += (s, e) =>
+                {
+                    Localization.SetLanguage(code);
+                    _settings.Language = code;
+                    _settings.Save();
+                    _needsLanguageModal = false;
+                    _languageModal.Visibility = Visibility.Collapsed;
+                    ApplyLocalization();
+                    if (!_settings.OnboardingDone)
+                        StartTour();
+                };
+                stack.Children.Add(b);
+            }
+
+            card.Child = stack;
+            overlay.Children.Add(card);
+            return overlay;
+        }
+
+        private void StartTour()
+        {
+            _showingArmorTab = false;
+            UpdateTabStyles();
+            UpdateLayout();
+
+            var steps = new[]
+            {
+                new TourStep { Target = _btnAttach, TitleKey = "tour_1_title", BodyKey = "tour_1_body" },
+                new TourStep { Target = _tourCategoriesTarget, TitleKey = "tour_2_title", BodyKey = "tour_2_body" },
+                new TourStep { Target = _tourSearchTarget, TitleKey = "tour_3_title", BodyKey = "tour_3_body" },
+                new TourStep { Target = _itemList, TitleKey = "tour_4_title", BodyKey = "tour_4_body" },
+                new TourStep { Target = _tourInspectorTarget, TitleKey = "tour_5_title", BodyKey = "tour_5_body" }
+            };
+            _tourOverlay.Start(steps, () =>
+            {
+                _settings.OnboardingDone = true;
+                _settings.Save();
+            });
+        }
+
+        private void ApplyLocalization()
+        {
+            _tabItemsBtn.Content = Localization.T("tab_items");
+            _tabArmorBtn.Content = string.Format(Localization.T("tab_armor_sets"), _db.ArmorSets.Count);
+            _btnLang.Content = Localization.ShortLabel(Localization.CurrentCode);
+            _btnTourHelp.ToolTip = Localization.T("tour_help_tip");
+            _btnAttach.Content = _engine.IsAttached ? Localization.T("btn_detach") : Localization.T("btn_attach");
+            _btnAdmin.Content = Localization.T("btn_run_admin");
+            _lblCategories.Text = Localization.T("categories");
+            _searchPlaceholder.Text = Localization.T("search_items");
+            _armorSearchPlaceholder.Text = Localization.T("search_armor");
+            _btnViewCards.Content = Localization.T("view_cards");
+            _btnViewList.Content = Localization.T("view_list");
+            _lblInternalId.Text = Localization.T("internal_id");
+            _lblQuantity.Text = Localization.T("quantity");
+            _lblDestination.Text = Localization.T("destination");
+            _btnDestInv.Content = Localization.T("dest_inventory");
+            _btnDestStash.Content = Localization.T("dest_stash");
+            _btnArmorDestInv.Content = Localization.T("dest_inventory");
+            _btnArmorDestStash.Content = Localization.T("dest_stash");
+            _btnSpawn.Content = Localization.T("btn_spawn");
+            _btnCopy.Content = Localization.T("btn_copy");
+            _btnAddQueue.Content = Localization.T("btn_queue");
+            _lblSpawnQueue.Text = Localization.T("spawn_queue");
+            _btnSpawnQueue.Content = Localization.T("btn_spawn_all");
+            _btnQueueRemove.Content = Localization.T("btn_remove");
+            _btnQueueClear.Content = Localization.T("btn_clear");
+            _lblSelectedSetHeader.Text = Localization.T("selected_set");
+            if (_selectedSet == null)
+            {
+                _selectedSetTitle.Text = Localization.T("select_set");
+                _selectedSetMeta.Text = Localization.T("select_set_tip");
+                _btnSpawnSet.Content = Localization.T("btn_spawn_set");
+            }
+            else
+            {
+                _btnSpawnSet.Content = string.Format(Localization.T("btn_spawn_set_cnt"), _selectedSet.Pieces.Count);
+            }
+            if (_itemList.SelectedItem == null)
+            {
+                _selectedNameText.Text = Localization.T("select_item");
+                _selectedMetaText.Text = Localization.T("dbl_click_tip");
+            }
+            UpdateSortUi();
+            RefreshItemList();
+            RefreshArmorSets();
+            UpdateFavButton(_itemList.SelectedItem as ItemEntry);
         }
 
         private Grid BuildSplashOverlay()
@@ -390,18 +579,26 @@ namespace DL2ItemSpawner
 
             RefreshCategories();
             UpdateViewModeUi();
-            UpdateSortUi();
-            RefreshItemList();
-            RefreshArmorSets();
+            ApplyLocalization();
             UpdateRarityChipStyles();
             UpdateArmorRarityChipStyles();
             UpdateDestinationButtons();
             UpdateTabStyles();
-            UpdateAttachUi(false, "Ready. Open Dying Light 2 and click Attach.");
+            UpdateAttachUi(false, Localization.T("status_ready"));
 
             if (Process.GetProcessesByName(SpawnerEngine.ProcessName).Length > 0)
             {
                 var _ = TryAttachAsync();
+            }
+
+            // First-run flow: Language modal (only if OS locale unsupported) -> Spotlight tour
+            if (_needsLanguageModal)
+            {
+                _languageModal.Visibility = Visibility.Visible;
+            }
+            else if (!_settings.OnboardingDone)
+            {
+                Dispatcher.BeginInvoke(new Action(StartTour), DispatcherPriority.Background);
             }
         }
 
@@ -451,6 +648,43 @@ namespace DL2ItemSpawner
             hg.Children.Add(nav);
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+            _btnLang = new Button
+            {
+                Content = Localization.ShortLabel(Localization.CurrentCode),
+                Style = (Style)Resources["GhostButton"],
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(0, 0, 2, 0),
+                ToolTip = "Language"
+            };
+            _btnLang.Click += (s, e) =>
+            {
+                int idx = Array.IndexOf(Localization.SupportedCodes, Localization.CurrentCode);
+                string next = Localization.SupportedCodes[(idx + 1) % Localization.SupportedCodes.Length];
+                Localization.SetLanguage(next);
+                _settings.Language = next;
+                _settings.Save();
+                ApplyLocalization();
+            };
+            right.Children.Add(_btnLang);
+
+            _btnTourHelp = new Button
+            {
+                Content = "?",
+                Style = (Style)Resources["GhostButton"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.Bold,
+                Width = 28,
+                Height = 28,
+                Padding = new Thickness(0),
+                Margin = new Thickness(0, 0, 8, 0),
+                ToolTip = Localization.T("tour_help_tip")
+            };
+            _btnTourHelp.Click += (s, e) => StartTour();
+            right.Children.Add(_btnTourHelp);
+
             _statusBadge = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 0) };
             var si = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             _statusDot = new TextBlock { Text = "●", FontSize = 9, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -520,15 +754,16 @@ namespace DL2ItemSpawner
 
             // LEFT SIDEBAR (Discord channel list style)
             var sidebar = new Border { Background = Theme.BgSidebar, BorderBrush = Theme.Divider, BorderThickness = new Thickness(0, 0, 1, 0) };
+            _tourCategoriesTarget = sidebar;
             var catDock = new DockPanel();
-            var catHeader = new TextBlock
+            _lblCategories = new TextBlock
             {
-                Text = "CATEGORIES",
+                Text = Localization.T("categories"),
                 FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextMuted,
                 Margin = new Thickness(14, 14, 14, 6)
             };
-            DockPanel.SetDock(catHeader, Dock.Top);
-            catDock.Children.Add(catHeader);
+            DockPanel.SetDock(_lblCategories, Dock.Top);
+            catDock.Children.Add(_lblCategories);
 
             _categoryList = new ListBox
             {
@@ -561,6 +796,7 @@ namespace DL2ItemSpawner
 
             // Search + Sort + View Toggle
             var topBar = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            _tourSearchTarget = topBar;
             topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
             topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -779,6 +1015,7 @@ namespace DL2ItemSpawner
 
             // RIGHT INSPECTOR (Discord member sidebar style)
             var inspector = new Border { Background = Theme.BgSidebar, BorderBrush = Theme.Divider, BorderThickness = new Thickness(1, 0, 0, 0), Padding = new Thickness(16, 14, 16, 14) };
+            _tourInspectorTarget = inspector;
             var ig = new Grid();
             ig.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             ig.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -834,7 +1071,8 @@ namespace DL2ItemSpawner
             _selectedStatsCard.Child = stGrid;
             sp.Children.Add(_selectedStatsCard);
 
-            sp.Children.Add(MakeLabel("INTERNAL ID"));
+            _lblInternalId = MakeLabel(Localization.T("internal_id"));
+            sp.Children.Add(_lblInternalId);
             _selectedIdBox = new TextBox { FontFamily = new FontFamily("Consolas"), FontSize = 12, Height = 34, Margin = new Thickness(0, 4, 0, 8), VerticalContentAlignment = VerticalAlignment.Center };
             _selectedIdBox.KeyDown += async (s, e) => { if (e.Key == Key.Enter) await SpawnCurrentAsync(); };
             sp.Children.Add(_selectedIdBox);
@@ -856,7 +1094,8 @@ namespace DL2ItemSpawner
             Grid.SetColumn(_btnAddQueue, 4); utilRow.Children.Add(_btnAddQueue);
             sp.Children.Add(utilRow);
 
-            sp.Children.Add(MakeLabel("QUANTITY"));
+            _lblQuantity = MakeLabel(Localization.T("quantity"));
+            sp.Children.Add(_lblQuantity);
             _qtyBox = new TextBox { Text = "1", FontFamily = new FontFamily("Consolas"), FontSize = 13, Height = 34, Margin = new Thickness(0, 4, 0, 6), VerticalContentAlignment = VerticalAlignment.Center };
             sp.Children.Add(_qtyBox);
 
@@ -870,7 +1109,8 @@ namespace DL2ItemSpawner
             }
             sp.Children.Add(presets);
 
-            sp.Children.Add(MakeLabel("DESTINATION"));
+            _lblDestination = MakeLabel(Localization.T("destination"));
+            sp.Children.Add(_lblDestination);
             var dest = new Grid { Margin = new Thickness(0, 4, 0, 14) };
             dest.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             dest.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
@@ -895,9 +1135,9 @@ namespace DL2ItemSpawner
             qWrap.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             qWrap.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var qHdr = MakeLabel("SPAWN QUEUE");
-            qHdr.Margin = new Thickness(0, 0, 0, 6);
-            Grid.SetRow(qHdr, 0); qWrap.Children.Add(qHdr);
+            _lblSpawnQueue = MakeLabel(Localization.T("spawn_queue"));
+            _lblSpawnQueue.Margin = new Thickness(0, 0, 0, 6);
+            Grid.SetRow(_lblSpawnQueue, 0); qWrap.Children.Add(_lblSpawnQueue);
 
             _queueList = new ListBox
             {
@@ -917,12 +1157,12 @@ namespace DL2ItemSpawner
             _btnSpawnQueue = new Button { Content = "Spawn All", Style = (Style)Resources["PrimaryButton"], Padding = new Thickness(6, 5, 6, 5), FontSize = 11.5 };
             _btnSpawnQueue.Click += async (s, e) => await SpawnQueueAsync();
             Grid.SetColumn(_btnSpawnQueue, 0); qBtns.Children.Add(_btnSpawnQueue);
-            var rm = new Button { Content = "Remove", Style = (Style)Resources["SecondaryButton"], Padding = new Thickness(6, 5, 6, 5), FontSize = 11.5 };
-            rm.Click += (s, e) => { var qi = _queueList.SelectedItem as QueueItem; if (qi != null) _queue.Remove(qi); };
-            Grid.SetColumn(rm, 2); qBtns.Children.Add(rm);
-            var cl = new Button { Content = "Clear", Style = (Style)Resources["GhostButton"], Padding = new Thickness(6, 5, 6, 5), FontSize = 11.5 };
-            cl.Click += (s, e) => _queue.Clear();
-            Grid.SetColumn(cl, 4); qBtns.Children.Add(cl);
+            _btnQueueRemove = new Button { Content = Localization.T("btn_remove"), Style = (Style)Resources["SecondaryButton"], Padding = new Thickness(6, 5, 6, 5), FontSize = 11.5 };
+            _btnQueueRemove.Click += (s, e) => { var qi = _queueList.SelectedItem as QueueItem; if (qi != null) _queue.Remove(qi); };
+            Grid.SetColumn(_btnQueueRemove, 2); qBtns.Children.Add(_btnQueueRemove);
+            _btnQueueClear = new Button { Content = Localization.T("btn_clear"), Style = (Style)Resources["GhostButton"], Padding = new Thickness(6, 5, 6, 5), FontSize = 11.5 };
+            _btnQueueClear.Click += (s, e) => _queue.Clear();
+            Grid.SetColumn(_btnQueueClear, 4); qBtns.Children.Add(_btnQueueClear);
             Grid.SetRow(qBtns, 2); qWrap.Children.Add(qBtns);
             Grid.SetRow(qWrap, 1);
             ig.Children.Add(qWrap);
@@ -1011,7 +1251,8 @@ namespace DL2ItemSpawner
             rg.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var hs = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-            hs.Children.Add(MakeLabel("SELECTED ARMOR SET"));
+            _lblSelectedSetHeader = MakeLabel(Localization.T("selected_set"));
+            hs.Children.Add(_lblSelectedSetHeader);
             _selectedSetTitle = new TextBlock { Text = "Select a set", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Theme.TextPrimary, Margin = new Thickness(0, 4, 0, 2) };
             _selectedSetMeta = new TextBlock { Text = "Choose a set on the left to spawn all pieces.", FontSize = 11.5, Foreground = Theme.TextMuted };
             hs.Children.Add(_selectedSetTitle); hs.Children.Add(_selectedSetMeta);
@@ -1347,7 +1588,7 @@ namespace DL2ItemSpawner
 
         private void UpdateSortUi()
         {
-            _sortTriggerLabel.Text = "Sort: " + _sortMode;
+            _sortTriggerLabel.Text = Localization.T("sort_prefix") + _sortMode;
             // Down arrow = descending, Up arrow = ascending
             _sortDirArrow.Data = Geometry.Parse(_sortAscending
                 ? "M 4 9 L 4 0 M 1 3 L 4 0 L 7 3"
@@ -1369,14 +1610,14 @@ namespace DL2ItemSpawner
         {
             List<ItemEntry> filtered = _db.Filter(_activeCategory, _activeRarity, _searchBox.Text, _sortMode, _sortAscending);
             _itemList.ItemsSource = filtered;
-            _resultsCountText.Text = string.Format("{0:N0} items", filtered.Count);
+            _resultsCountText.Text = string.Format(Localization.T("items_count"), filtered.Count);
         }
 
         private void RefreshArmorSets()
         {
             List<ArmorSetGroup> sets = _db.FilterArmorSets(_armorSearchBox.Text, _armorRarity);
             _armorSetList.ItemsSource = sets;
-            _armorCountText.Text = string.Format("{0} armor sets", sets.Count);
+            _armorCountText.Text = string.Format(Localization.T("armor_count"), sets.Count);
         }
 
         private void UpdateDestinationButtons()
@@ -1393,7 +1634,7 @@ namespace DL2ItemSpawner
             stash.Foreground = _sendToStash ? Theme.Accent : Theme.TextPrimary;
         }
 
-        private void UpdateFavButton(ItemEntry entry) { _btnFav.Content = (entry != null && entry.IsFavorite) ? "★ Unfav" : "☆ Fav"; }
+        private void UpdateFavButton(ItemEntry entry) { _btnFav.Content = (entry != null && entry.IsFavorite) ? "★ " + Localization.T("btn_unfav") : "☆ " + Localization.T("btn_fav"); }
 
         private void ToggleFavoriteSelected()
         {
