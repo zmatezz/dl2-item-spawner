@@ -51,7 +51,7 @@ namespace DL2ItemSpawner
             get { return IconImage == null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; }
         }
 
-        public string RarityLabel { get { return Rarity == ItemRarity.None ? "" : Rarity.ToString().ToUpperInvariant(); } }
+        public string RarityLabel { get { return Rarity == ItemRarity.None ? "" : Localization.RarityName(Rarity.ToString()).ToUpperInvariant(); } }
         public string CategoryShortGlyph { get { return ItemMetadata.GetGlyphForCategory(Category); } }
         public Brush CategoryAccentBrush { get { return Theme.GetCategoryBrush(Category); } }
         public Brush RarityBrush { get { return Theme.GetRarityBrush(Rarity); } }
@@ -122,7 +122,7 @@ namespace DL2ItemSpawner
                 return string.Join(" · ", p);
             }
         }
-        public string RarityLabel { get { return Rarity == ItemRarity.None ? "BASE" : Rarity.ToString().ToUpperInvariant(); } }
+        public string RarityLabel { get { return Rarity == ItemRarity.None ? Localization.RarityName("Base").ToUpperInvariant() : Localization.RarityName(Rarity.ToString()).ToUpperInvariant(); } }
         public Brush RarityBrush { get { return Theme.GetRarityBrush(Rarity); } }
         public Brush RarityBgBrush { get { return Theme.GetRarityBgBrush(Rarity); } }
     }

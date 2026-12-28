@@ -136,7 +136,7 @@ namespace DL2ItemSpawner
     <Setter Property=""Template"">
       <Setter.Value>
         <ControlTemplate TargetType=""Thumb"">
-          <Border CornerRadius=""4"" Background=""#1A1B1E"" Margin=""1""/>
+          <Border CornerRadius=""3"" Background=""#4E5058"" Margin=""1,2""/>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -268,13 +268,14 @@ namespace DL2ItemSpawner
     <Setter Property=""CaretBrush"" Value=""{StaticResource Accent}""/>
     <Setter Property=""SelectionBrush"" Value=""#6600A8E8""/>
     <Setter Property=""BorderThickness"" Value=""0""/>
-    <Setter Property=""Padding"" Value=""10,8""/>
+    <Setter Property=""Padding"" Value=""10,0""/>
     <Setter Property=""FontSize"" Value=""13""/>
+    <Setter Property=""VerticalContentAlignment"" Value=""Center""/>
     <Setter Property=""Template"">
       <Setter.Value>
         <ControlTemplate TargetType=""TextBox"">
           <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""4"">
-            <ScrollViewer x:Name=""PART_ContentHost"" Margin=""{TemplateBinding Padding}"" VerticalAlignment=""Center""/>
+            <ScrollViewer x:Name=""PART_ContentHost"" Margin=""{TemplateBinding Padding}"" VerticalAlignment=""{TemplateBinding VerticalContentAlignment}""/>
           </Border>
         </ControlTemplate>
       </Setter.Value>

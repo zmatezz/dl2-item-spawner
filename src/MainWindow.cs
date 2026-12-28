@@ -28,6 +28,7 @@ namespace DL2ItemSpawner
     public sealed class CategoryRow
     {
         public string Name { get; set; }
+        public string DisplayName { get { return Localization.CategoryName(Name); } }
         public int Count { get; set; }
         public string Glyph { get { return Name == ItemDatabase.CatAll ? "❖" : (Name == ItemDatabase.CatFavorites ? "★" : ItemMetadata.GetGlyphForCategory(Name)); } }
         public Brush AccentBrush { get { return Name == ItemDatabase.CatFavorites ? Theme.StatusAmber : Theme.GetCategoryBrush(Name); } }
@@ -83,6 +84,14 @@ namespace DL2ItemSpawner
         private Button _btnQueueRemove;
         private Button _btnQueueClear;
         private TextBlock _lblSelectedSetHeader;
+        private TextBlock _lblSortBy;
+        private TextBlock _lblStatDur;
+        private TextBlock _lblStatPrice;
+        private TextBlock _lblStatStack;
+        private TextBlock _lblStatRank;
+        private TextBlock _lblLastQty;
+        private TextBlock _lblLastDur;
+        private TextBlock _lblLastPrice;
 
         // Shared Header UI
         private Border _statusBadge;
@@ -362,6 +371,26 @@ namespace DL2ItemSpawner
             _btnQueueRemove.Content = Localization.T("btn_remove");
             _btnQueueClear.Content = Localization.T("btn_clear");
             _lblSelectedSetHeader.Text = Localization.T("selected_set");
+            _lblSortBy.Text = Localization.T("sort_by");
+            _btnLang.ToolTip = Localization.T("tip_language");
+            _btnSortDir.ToolTip = Localization.T("tip_sort_dir");
+            _lblStatDur.Text = Localization.T("stat_dur");
+            _lblStatPrice.Text = Localization.T("stat_price");
+            _lblStatStack.Text = Localization.T("stat_stack");
+            _lblStatRank.Text = Localization.T("stat_rank");
+            _lblLastQty.Text = Localization.T("last_qty");
+            _lblLastDur.Text = Localization.T("last_dur");
+            _lblLastPrice.Text = Localization.T("last_price");
+            _pakBadgeText.Text = _db.PakLoaded
+                ? (_db.LoadedIconsCount > 0
+                    ? string.Format(Localization.T("pak_loaded_icons"), _db.PakMatchedCount, _db.LoadedIconsCount)
+                    : string.Format(Localization.T("pak_loaded"), _db.PakMatchedCount))
+                : Localization.T("list_only");
+            _btnViewCards.ToolTip = _db.PakLoaded ? Localization.T("tip_card_view") : Localization.T("tip_requires_pak");
+            foreach (var kv in _rarityChips)
+                kv.Value.Content = Localization.RarityName(kv.Key);
+            foreach (var kv in _armorRarityChips)
+                kv.Value.Content = Localization.RarityName(kv.Key);
             if (_selectedSet == null)
             {
                 _selectedSetTitle.Text = Localization.T("select_set");
@@ -377,10 +406,12 @@ namespace DL2ItemSpawner
                 _selectedNameText.Text = Localization.T("select_item");
                 _selectedMetaText.Text = Localization.T("dbl_click_tip");
             }
+            RefreshCategories();
             UpdateSortUi();
             RefreshItemList();
             RefreshArmorSets();
             UpdateFavButton(_itemList.SelectedItem as ItemEntry);
+            UpdateAttachUi(_engine.IsAttached, null, false);
         }
 
         private Grid BuildSplashOverlay()
@@ -911,7 +942,8 @@ namespace DL2ItemSpawner
                 MinWidth = 170
             };
             var popupStack = new StackPanel();
-            popupStack.Children.Add(new TextBlock { Text = "SORT BY", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextMuted, Margin = new Thickness(8, 3, 8, 5) });
+            _lblSortBy = new TextBlock { Text = Localization.T("sort_by"), FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextMuted, Margin = new Thickness(8, 3, 8, 5) };
+            popupStack.Children.Add(_lblSortBy);
             foreach (string opt in new[] { "Default", "Name", "Rarity", "Tier", "Durability", "Price", "Stack" })
             {
                 string mode = opt;
@@ -1064,16 +1096,16 @@ namespace DL2ItemSpawner
             stGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             stGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             stGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _statDur = AddMiniStat(stGrid, 0, "DUR", "-");
-            _statPrice = AddMiniStat(stGrid, 1, "PRICE", "-");
-            _statStack = AddMiniStat(stGrid, 2, "STACK", "-");
-            _statDmg = AddMiniStat(stGrid, 3, "RANK", "-");
+            _statDur = AddMiniStat(stGrid, 0, "DUR", "-", out _lblStatDur);
+            _statPrice = AddMiniStat(stGrid, 1, "PRICE", "-", out _lblStatPrice);
+            _statStack = AddMiniStat(stGrid, 2, "STACK", "-", out _lblStatStack);
+            _statDmg = AddMiniStat(stGrid, 3, "RANK", "-", out _lblStatRank);
             _selectedStatsCard.Child = stGrid;
             sp.Children.Add(_selectedStatsCard);
 
             _lblInternalId = MakeLabel(Localization.T("internal_id"));
             sp.Children.Add(_lblInternalId);
-            _selectedIdBox = new TextBox { FontFamily = new FontFamily("Consolas"), FontSize = 12, Height = 34, Margin = new Thickness(0, 4, 0, 8), VerticalContentAlignment = VerticalAlignment.Center };
+            _selectedIdBox = new TextBox { FontFamily = new FontFamily("Consolas"), FontSize = 12, Height = 34, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 4, 0, 8), VerticalContentAlignment = VerticalAlignment.Center };
             _selectedIdBox.KeyDown += async (s, e) => { if (e.Key == Key.Enter) await SpawnCurrentAsync(); };
             sp.Children.Add(_selectedIdBox);
 
@@ -1096,7 +1128,7 @@ namespace DL2ItemSpawner
 
             _lblQuantity = MakeLabel(Localization.T("quantity"));
             sp.Children.Add(_lblQuantity);
-            _qtyBox = new TextBox { Text = "1", FontFamily = new FontFamily("Consolas"), FontSize = 13, Height = 34, Margin = new Thickness(0, 4, 0, 6), VerticalContentAlignment = VerticalAlignment.Center };
+            _qtyBox = new TextBox { Text = "1", FontFamily = new FontFamily("Consolas"), FontSize = 13, Height = 34, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 4, 0, 6), VerticalContentAlignment = VerticalAlignment.Center };
             sp.Children.Add(_qtyBox);
 
             var presets = new UniformGrid { Columns = 6, Margin = new Thickness(0, 0, 0, 12) };
@@ -1173,9 +1205,9 @@ namespace DL2ItemSpawner
             lGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             lGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             lGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _lastAmountText = AddMiniStat(lGrid, 0, "LAST QTY", "-");
-            _lastDurabilityText = AddMiniStat(lGrid, 1, "LAST DUR", "-");
-            _lastPriceText = AddMiniStat(lGrid, 2, "LAST PRICE", "-");
+            _lastAmountText = AddMiniStat(lGrid, 0, "LAST QTY", "-", out _lblLastQty);
+            _lastDurabilityText = AddMiniStat(lGrid, 1, "LAST DUR", "-", out _lblLastDur);
+            _lastPriceText = AddMiniStat(lGrid, 2, "LAST PRICE", "-", out _lblLastPrice);
             lastBox.Child = lGrid;
             Grid.SetRow(lastBox, 2);
             ig.Children.Add(lastBox);
@@ -1352,7 +1384,7 @@ namespace DL2ItemSpawner
             cnt.SetValue(DockPanel.DockProperty, Dock.Right);
 
             var nm = new FrameworkElementFactory(typeof(TextBlock));
-            nm.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
+            nm.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("DisplayName"));
             nm.SetValue(TextBlock.FontSizeProperty, 12.5);
             nm.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
 
@@ -1588,7 +1620,7 @@ namespace DL2ItemSpawner
 
         private void UpdateSortUi()
         {
-            _sortTriggerLabel.Text = Localization.T("sort_prefix") + _sortMode;
+            _sortTriggerLabel.Text = Localization.T("sort_prefix") + Localization.SortName(_sortMode);
             // Down arrow = descending, Up arrow = ascending
             _sortDirArrow.Data = Geometry.Parse(_sortAscending
                 ? "M 4 9 L 4 0 M 1 3 L 4 0 L 7 3"
@@ -1600,9 +1632,10 @@ namespace DL2ItemSpawner
                 bool active = kv.Key == _sortMode;
                 kv.Value.Background = active ? Theme.BgSelected : Brushes.Transparent;
                 kv.Value.Foreground = active ? Theme.TextPrimary : Theme.TextSecondary;
+                string label = Localization.SortName(kv.Key);
                 kv.Value.Content = active && kv.Key != "Default"
-                    ? kv.Key + (_sortAscending ? "   ↑" : "   ↓")
-                    : kv.Key;
+                    ? label + (_sortAscending ? "   ↑" : "   ↓")
+                    : label;
             }
         }
 
@@ -1672,8 +1705,8 @@ namespace DL2ItemSpawner
                 _statusBadge.Background = Theme.StatusGreenBg;
                 _statusDot.Foreground = Theme.StatusGreen;
                 _statusText.Foreground = Theme.StatusGreen;
-                _statusText.Text = string.Format("PID {0}", _engine.ProcessId);
-                _btnAttach.Content = "Detach";
+                _statusText.Text = string.Format(Localization.T("status_attached_pid"), _engine.ProcessId);
+                _btnAttach.Content = Localization.T("btn_detach");
                 _btnAttach.Style = (Style)Resources["SecondaryButton"];
                 _btnAdmin.Visibility = Visibility.Collapsed;
             }
@@ -1682,8 +1715,8 @@ namespace DL2ItemSpawner
                 _statusBadge.Background = Theme.StatusRedBg;
                 _statusDot.Foreground = Theme.StatusRed;
                 _statusText.Foreground = Theme.StatusRed;
-                _statusText.Text = "Not Attached";
-                _btnAttach.Content = "Attach";
+                _statusText.Text = Localization.T("status_not_attached");
+                _btnAttach.Content = Localization.T("btn_attach");
                 _btnAttach.Style = (Style)Resources["PrimaryButton"];
                 _btnAdmin.Visibility = _engine.AccessDenied ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -1692,8 +1725,8 @@ namespace DL2ItemSpawner
                 _statusBadge.Background = Theme.StatusAmberBg;
                 _statusDot.Foreground = Theme.StatusAmber;
                 _statusText.Foreground = Theme.TextSecondary;
-                _statusText.Text = "Disconnected";
-                _btnAttach.Content = "Attach";
+                _statusText.Text = Localization.T("status_disconnected");
+                _btnAttach.Content = Localization.T("btn_attach");
                 _btnAttach.Style = (Style)Resources["PrimaryButton"];
                 _btnAdmin.Visibility = Visibility.Collapsed;
             }
@@ -1777,10 +1810,11 @@ namespace DL2ItemSpawner
             return new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextMuted };
         }
 
-        private static TextBlock AddMiniStat(Grid parent, int col, string label, string value)
+        private static TextBlock AddMiniStat(Grid parent, int col, string label, string value, out TextBlock labelOut)
         {
             var st = new StackPanel { Margin = new Thickness(col == 0 ? 0 : 4, 0, 0, 0) };
-            st.Children.Add(new TextBlock { Text = label, FontSize = 9, FontWeight = FontWeights.Bold, Foreground = Theme.TextMuted });
+            labelOut = new TextBlock { Text = label, FontSize = 9, FontWeight = FontWeights.Bold, Foreground = Theme.TextMuted };
+            st.Children.Add(labelOut);
             var val = new TextBlock { Text = value, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextPrimary, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 1, 0, 0) };
             st.Children.Add(val);
             Grid.SetColumn(st, col);
