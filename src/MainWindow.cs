@@ -75,6 +75,9 @@ namespace DL2ItemSpawner
 
         // Localized labels needing live updates
         private Button _btnLang;
+        private TextBlock _langLabel;
+        private Popup _langPopup;
+        private readonly Dictionary<string, Button> _langOptionButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
         private Button _btnTourHelp;
         private TextBlock _lblCategories;
         private TextBlock _lblInternalId;
@@ -347,7 +350,13 @@ namespace DL2ItemSpawner
         {
             _tabItemsBtn.Content = Localization.T("tab_items");
             _tabArmorBtn.Content = string.Format(Localization.T("tab_armor_sets"), _db.ArmorSets.Count);
-            _btnLang.Content = Localization.ShortLabel(Localization.CurrentCode);
+            _langLabel.Text = Localization.ShortLabel(Localization.CurrentCode);
+            foreach (var kv in _langOptionButtons)
+            {
+                bool active = string.Equals(kv.Key, Localization.CurrentCode, StringComparison.OrdinalIgnoreCase);
+                kv.Value.Background = active ? Theme.BgSelected : Brushes.Transparent;
+                kv.Value.Foreground = active ? Theme.TextPrimary : Theme.TextSecondary;
+            }
             _btnTourHelp.ToolTip = Localization.T("tour_help_tip");
             _btnAttach.Content = _engine.IsAttached ? Localization.T("btn_detach") : Localization.T("btn_attach");
             _btnAdmin.Content = Localization.T("btn_run_admin");
@@ -453,7 +462,7 @@ namespace DL2ItemSpawner
 
             stack.Children.Add(new TextBlock
             {
-                Text = "Looking for Dying Light 2 game files",
+                Text = Localization.T("splash_looking"),
                 FontSize = 12,
                 Foreground = Theme.TextMuted,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -564,7 +573,7 @@ namespace DL2ItemSpawner
                     {
                         _splashProgress.Maximum = total;
                         _splashProgress.Value = cur;
-                        _splashStatus.Text = string.Format("Reading {0} ({1}/{2})", fileName, cur, total);
+                        _splashStatus.Text = string.Format(Localization.T("splash_reading"), fileName, cur, total);
                     }));
                 }));
 
@@ -573,7 +582,7 @@ namespace DL2ItemSpawner
                 _db.ApplyPakMetadata(res);
                 _db.ApplyIcons(_iconStore);
                 _splashProgress.Value = _splashProgress.Maximum;
-                _splashStatus.Text = string.Format("Loaded {0:N0} items from data0.pak", _db.PakMatchedCount);
+                _splashStatus.Text = string.Format(Localization.T("splash_loaded"), _db.PakMatchedCount);
                 await Task.Delay(220);
                 EnterMainApp(true);
             }
@@ -680,25 +689,86 @@ namespace DL2ItemSpawner
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-            _btnLang = new Button
+            var langContent = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _langLabel = new TextBlock
             {
-                Content = Localization.ShortLabel(Localization.CurrentCode),
-                Style = (Style)Resources["GhostButton"],
+                Text = Localization.ShortLabel(Localization.CurrentCode),
                 FontSize = 11,
                 FontWeight = FontWeights.Bold,
-                Padding = new Thickness(8, 5, 8, 5),
-                Margin = new Thickness(0, 0, 2, 0),
-                ToolTip = "Language"
+                Foreground = Theme.TextPrimary,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 5, 0)
             };
-            _btnLang.Click += (s, e) =>
+            var langArrow = new System.Windows.Shapes.Path
             {
-                int idx = Array.IndexOf(Localization.SupportedCodes, Localization.CurrentCode);
-                string next = Localization.SupportedCodes[(idx + 1) % Localization.SupportedCodes.Length];
-                Localization.SetLanguage(next);
-                _settings.Language = next;
-                _settings.Save();
-                ApplyLocalization();
+                Data = Geometry.Parse("M 0 0 L 3.5 3.5 L 7 0"),
+                Stroke = Theme.TextMuted,
+                StrokeThickness = 1.4,
+                VerticalAlignment = VerticalAlignment.Center
             };
+            langContent.Children.Add(_langLabel);
+            langContent.Children.Add(langArrow);
+
+            _btnLang = new Button
+            {
+                Content = langContent,
+                Style = (Style)Resources["GhostButton"],
+                Padding = new Thickness(9, 5, 8, 5),
+                Margin = new Thickness(0, 0, 4, 0),
+                ToolTip = Localization.T("tip_language")
+            };
+            _btnLang.Click += (s, e) => _langPopup.IsOpen = !_langPopup.IsOpen;
+
+            _langPopup = new Popup
+            {
+                PlacementTarget = _btnLang,
+                Placement = PlacementMode.Bottom,
+                StaysOpen = false,
+                AllowsTransparency = true,
+                PopupAnimation = PopupAnimation.Slide
+            };
+            var langPopupBorder = new Border
+            {
+                Background = Theme.BgRail,
+                BorderBrush = Theme.Divider,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5),
+                Margin = new Thickness(0, 4, 0, 0),
+                MinWidth = 165
+            };
+            var langPopupStack = new StackPanel();
+            foreach (var opt in new[]
+            {
+                new Tuple<string, string>("en-US", "English (US)"),
+                new Tuple<string, string>("pt-BR", "Português (Brasil)"),
+                new Tuple<string, string>("es-ES", "Español")
+            })
+            {
+                string code = opt.Item1;
+                var lb = new Button
+                {
+                    Content = opt.Item2,
+                    Style = (Style)Resources["GhostButton"],
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(10, 6, 10, 6),
+                    Margin = new Thickness(0, 1, 0, 1),
+                    FontSize = 12
+                };
+                lb.Click += (s, e) =>
+                {
+                    Localization.SetLanguage(code);
+                    _settings.Language = code;
+                    _settings.Save();
+                    _langPopup.IsOpen = false;
+                    ApplyLocalization();
+                };
+                _langOptionButtons[code] = lb;
+                langPopupStack.Children.Add(lb);
+            }
+            langPopupBorder.Child = langPopupStack;
+            _langPopup.Child = langPopupBorder;
+
             right.Children.Add(_btnLang);
 
             _btnTourHelp = new Button
