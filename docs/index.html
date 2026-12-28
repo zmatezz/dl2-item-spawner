@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DL2 Item Spawner</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <style>
+    :root {
+      --bg-base: #121316;
+      --surface: rgba(30, 32, 37, 0.72);
+      --surface-solid: #1e2025;
+      --divider: rgba(255, 255, 255, 0.08);
+      --accent: #00a8e8;
+      --accent-hover: #29bfff;
+      --uv: #4c5bd4;
+      --text-primary: #f2f3f5;
+      --text-secondary: #b5bac1;
+      --text-muted: #8a919b;
+      --green: #23a55a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      line-height: 1.5;
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Animated ambient background */
+    .bg-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(110px);
+      opacity: 0.22;
+      will-change: transform;
+    }
+
+    .orb-1 {
+      width: 560px;
+      height: 560px;
+      top: -180px;
+      left: 50%;
+      transform: translateX(-65%);
+      background: radial-gradient(circle, var(--accent) 0%, transparent 70%);
+      animation: driftA 18s ease-in-out infinite alternate;
+    }
+
+    .orb-2 {
+      width: 480px;
+      height: 480px;
+      top: 120px;
+      right: -120px;
+      background: radial-gradient(circle, var(--uv) 0%, transparent 70%);
+      opacity: 0.16;
+      animation: driftB 22s ease-in-out infinite alternate;
+    }
+
+    .orb-3 {
+      width: 420px;
+      height: 420px;
+      bottom: -140px;
+      left: -80px;
+      background: radial-gradient(circle, #0077b6 0%, transparent 70%);
+      opacity: 0.14;
+      animation: driftC 26s ease-in-out infinite alternate;
+    }
+
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 70% 55% at 50% 20%, #000 0%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 70% 55% at 50% 20%, #000 0%, transparent 100%);
+    }
+
+    #particles {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    @keyframes driftA {
+      0% { transform: translate(-65%, 0) scale(1); }
+      100% { transform: translate(-35%, 60px) scale(1.12); }
+    }
+
+    @keyframes driftB {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-70px, 80px) scale(1.08); }
+    }
+
+    @keyframes driftC {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(90px, -50px) scale(1.15); }
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 64px 24px 64px;
+    }
+
+    .hero {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .logo {
+      width: 84px;
+      height: 84px;
+      border-radius: 18px;
+      margin-bottom: 22px;
+      box-shadow: 0 12px 36px rgba(0, 168, 232, 0.22);
+    }
+
+    h1 {
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 16.5px;
+      max-width: 480px;
+      margin: 0 auto 30px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 14.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 6px 22px rgba(0, 168, 232, 0.28);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background-color: var(--surface);
+      color: var(--text-primary);
+      border: 1px solid var(--divider);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .btn-secondary:hover {
+      background-color: rgba(48, 51, 58, 0.85);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .meta {
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .meta strong {
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    .preview-wrap {
+      background-color: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 44px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .preview-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 7px;
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 48px;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 10px;
+      padding: 18px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(0, 168, 232, 0.35);
+      transform: translateY(-2px);
+    }
+
+    .card h3 {
+      font-size: 14.5px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .card p {
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    footer {
+      border-top: 1px solid var(--divider);
+      padding-top: 22px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+
+    footer a {
+      color: var(--text-secondary);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      color: var(--accent);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .orb { animation: none; }
+      #particles { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-layer" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <canvas id="particles" aria-hidden="true"></canvas>
+
+  <main class="container">
+    <section class="hero">
+      <img class="logo" src="logo.png" alt="DL2 Item Spawner" />
+      <h1>DL2 Item Spawner</h1>
+      <p class="subtitle">Portable item spawner for Dying Light 2. Single Windows x64 executable with no installation required.</p>
+
+      <div class="actions">
+        <a id="download-btn" class="btn btn-primary" href="https://github.com/zmatezz/dl2-item-spawner/releases/latest">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12"></path>
+            <path d="m7 10 5 5 5-5"></path>
+            <path d="M5 21h14"></path>
+          </svg>
+          <span id="download-label">Download for Windows</span>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/zmatezz/dl2-item-spawner/releases">All Releases</a>
+      </div>
+
+      <p class="meta" id="release-meta">Windows x64 &middot; Portable &middot; MIT License</p>
+    </section>
+
+    <section class="preview-wrap">
+      <img src="preview.png" alt="DL2 Item Spawner interface" />
+    </section>
+
+    <section class="features">
+      <div class="card">
+        <h3>No Installation</h3>
+        <p>Run the single executable from any folder or USB drive. Favorites and settings stay portable next to the app.</p>
+      </div>
+      <div class="card">
+        <h3>14,562 Item IDs</h3>
+        <p>Instant search, category filters, rarity filters, and bidirectional sorting with optional local <code>data0.pak</code> stats.</p>
+      </div>
+      <div class="card">
+        <h3>Armor Sets &amp; Queue</h3>
+        <p>Spawn complete outfit sets in one click or queue multiple items for Inventory or Stash.</p>
+      </div>
+      <div class="card">
+        <h3>Multi-language</h3>
+        <p>Automatic locale detection for English, Portuguese (BR), and Spanish, plus a quick first-run tour.</p>
+      </div>
+    </section>
+
+    <footer>
+      <p>Intended for single-player / offline use. Items added offline remain available online. Original memory bytes are restored on exit.</p>
+      <p style="margin-top: 8px;">
+        <a href="https://github.com/zmatezz/dl2-item-spawner">GitHub</a> &middot;
+        <a href="https://github.com/zmatezz/dl2-item-spawner/blob/main/LICENSE">MIT License</a>
+      </p>
+    </footer>
+  </main>
+
+  <script>
+    // Latest GitHub release resolver
+    (function () {
+      var repo = "zmatezz/dl2-item-spawner";
+      fetch("https://api.github.com/repos/" + repo + "/releases/latest")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data || !data.assets || !data.assets.length) return;
+          var exe = data.assets.find(function (a) { return /\.exe$/i.test(a.name); }) || data.assets[0];
+          if (exe && exe.browser_download_url) {
+            document.getElementById("download-btn").href = exe.browser_download_url;
+            document.getElementById("download-label").textContent = "Download " + data.tag_name;
+            var kb = Math.round(exe.size / 1024);
+            document.getElementById("release-meta").innerHTML =
+              "<strong>" + data.tag_name + "</strong> &middot; " + kb + " KB &middot; Windows x64 &middot; Portable";
+          }
+        })
+        .catch(function () {});
+    })();
+
+    // Subtle floating particles background
+    (function () {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      var canvas = document.getElementById("particles");
+      var ctx = canvas.getContext("2d");
+      var w = 0, h = 0, particles = [];
+      var COUNT = 42;
+
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+
+      function spawn(randomY) {
+        return {
+          x: Math.random() * w,
+          y: randomY ? Math.random() * h : h + 10,
+          r: 0.9 + Math.random() * 1.8,
+          vy: 0.14 + Math.random() * 0.28,
+          vx: (Math.random() - 0.5) * 0.18,
+          a: 0.12 + Math.random() * 0.26,
+          blue: Math.random() > 0.35
+        };
+      }
+
+      resize();
+      for (var i = 0; i < COUNT; i++) particles.push(spawn(true));
+      window.addEventListener("resize", resize);
+
+      function tick() {
+        ctx.clearRect(0, 0, w, h);
+        for (var i = 0; i < particles.length; i++) {
+          var p = particles[i];
+          p.y -= p.vy;
+          p.x += p.vx;
+          if (p.y < -10 || p.x < -10 || p.x > w + 10) particles[i] = spawn(false);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = p.blue
+            ? "rgba(0, 168, 232, " + p.a + ")"
+            : "rgba(242, 243, 245, " + (p.a * 0.55) + ")";
+          ctx.fill();
+        }
+        requestAnimationFrame(tick);
+      }
+      tick();
+    })();
+  </script>
+</body>
+</html>
